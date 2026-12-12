@@ -118,21 +118,16 @@ Watch the **Actions** tab. Green = every future push to `main` ships automatical
 
 ---
 
-## Monthly refresh
+## Where the figures come from (Joseph, 12 Dec 2026)
 
-Only `data/finance.json` changes. The workbook stays the source of truth:
+No monthly refresh. From September 2026 a month is its card statements plus what Joseph saves under
+*What your cards don't show* on his tab. Both live in KV, not in this repo.
 
-**Google Drive → "My Income & Expenses"** → **Monthly Overview** tab + **Annual Overview** tab,
-**January 2026 onwards only**. The Monthly Budget tab is not a source and must not be read
-(Joseph, 9 Aug 2026). Salary, CPF, goal amounts and liabilities are confirmed figures held in
-`finance.json`, not sheet reads.
-→ figures land in `data/finance.json` → push → live in ~40 seconds.
-
-```bash
-git add data/finance.json
-git commit -m "Finance: <Month Year> figures"
-git push
-```
+- **Statements** put in `~/Steven/Finance Dashboard/Card Statements/` are read by Steven's
+  `statement-upload` skill, which saves month totals per card to KV and deletes the file.
+- **January to August 2026** is closed history in `data/finance.json`. The Google Sheet is no longer read.
+- **Wedding totals** are read live by `functions/api/wedding.js` from D1 `steven-execution`
+  (`WEDDING_DB` in `wrangler.toml`). Read-only; without the binding the page says they are unavailable.
 
 ---
 
@@ -184,10 +179,8 @@ pdf.js is fetched from cdnjs on first PDF use. That is a library download — no
 data is in the request, and it does not happen for CSV or TXT.
 
 Payments to the card, refunds, credits and the summary block are excluded from totals.
-A statement is a **subset** of spending — no cash, no GIRO, no other card — so an import
-never overwrites a month the sheet already reports. Where both exist the sheet leads and a
-Sheet/Statement toggle appears; where a statement is the only source the panel says
-"Card spend only — $X of the month's $Y total".
+A month can hold several statements, one part per card; they add up. January to August 2026 is
+closed history, so a statement for one of those months is shown beside it, never added.
 
 Combined adds both people's imports together. Importing happens on a person's own tab.
 
@@ -246,7 +239,7 @@ the "Ledger is Joseph's only" flag clears itself.
 | `functions/api/state.js` | Shared store for typed balances and goal amounts, in KV. Behind the gate. |
 | `functions/api/miles/*`, `functions/_lib/miles.js` | Bridge to Miles Pilot's spending engine: engine script proxy, learned rules, teaching. Behind the gate; the service token never reaches the browser. |
 | `.dev.vars` | Local secrets. **Gitignored — never commit.** |
-| `data/finance.json` | **Joseph's dataset**, plus the household facts (goals, liabilities, emergency fund). Sourced from the Drive workbook. The main monthly diff. |
+| `data/finance.json` | **Joseph's dataset**, plus the household facts (goals, liabilities, emergency fund). January to August 2026 is closed history. |
 | `data/finance-melissa.json` | **Melissa's dataset.** Placeholder — her source sheet has not been specified yet, so every ledger figure is `null`. Her salary is carried across from `finance.json`. Set `"placeholder": false` once it is real. |
 | `wrangler.toml` | Pages project config (`finance-dashboard`, builds from `dist/`). |
 | `package.json` | `dev` / `build` / `deploy` scripts. |

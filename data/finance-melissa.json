@@ -91,7 +91,7 @@
     ]
   },
   "liabilities": {
-    "_note": "Melissa's own liabilities. None stated yet. The household mortgage and Joseph's school loan live in finance.json and are not duplicated here.",
+    "_note": "Melissa's own liabilities. None stated yet. The household mortgage lives in finance.json and are not duplicated here.",
     "currency": "SGD",
     "rows": []
   },

@@ -1,10 +1,10 @@
 {
-  "_comment": "Finance Intern data. SOLE SOURCE: Google Drive 'My Income & Expenses' -> 'Monthly Overview' and 'Annual Overview' tabs, January 2026 onwards. The Monthly Budget tab is NO LONGER a source and must never be read again (Joseph, 9 Aug 2026). Nothing before Jan 2026 is carried. Goals, salary and liabilities are stated facts confirmed by Joseph, not sheet reads.",
-  "source": "Google Drive — 'My Income & Expenses' → Monthly Overview + Annual Overview tabs (Jan 2026 onwards)",
+  "_comment": "Finance Intern data. January to August 2026 is closed history from the old sheet. From September 2026 spending is not stored here: it comes from card statements and the page's own entries. Goals, salary and liabilities are confirmed by Joseph.",
+  "source": "Card statements and your entries from September 2026; your old sheet before that",
   "period": {
-    "label": "August 2026",
-    "note": "current month, partial",
-    "generatedAt": "2026-08-09"
+    "label": "December 2026",
+    "note": "history closed at August 2026",
+    "generatedAt": "2026-12-12"
   },
   "status": {
     "badge": "Live",
@@ -12,7 +12,7 @@
   },
   "employment": {
     "startedWork": "2026-08",
-    "note": "Joseph started work in August 2026. Jan-Jul 2026 ledger income is pre-employment and accurate as recorded. From Aug 2026 the monthly income is the $4,800 take-home PLUS anything logged in that month's Monthly Overview."
+    "note": "Joseph started work in August 2026. August's pay is in the history as recorded. From September 2026 take-home is $4,800 unless he enters a different salary for the month."
   },
   "salary": {
     "source": "Confirmed by Joseph, 9 Aug 2026",
@@ -49,22 +49,22 @@
     "_note": "Explicit modelling assumptions, not stated facts — adjust freely, the dashboard always discloses when it's using one.",
     "parkingYieldAnnual": 0.03,
     "parkingYieldSource": "Ballpark for Singapore T-bills / Singapore Savings Bonds as of 2026 — check the current auction/issue rate before relying on this.",
-    "msrCap": 0.30,
+    "msrCap": 0.3,
     "tdsrCap": 0.55,
     "affordabilityNote": "MSR/TDSR are computed against gross income (not take-home), per MAS/HDB rules. MSR applies only to HDB/EC housing loans; TDSR applies to all debt."
   },
   "actuals": {
-    "source": "Annual Overview tab (monthly totals) + Monthly Overview tab (category split for the selected month)",
-    "readOn": "2026-08-09",
+    "source": "My Income & Expenses, Transactions tab, January to August 2026. Includes the 'Other' category the sheet's own Overview leaves out.",
+    "readOn": "2026-12-12",
     "currency": "SGD",
     "year": 2026,
-    "note": "Jan-Jul 2026 predates employment, so those income figures are complete as recorded. Aug 2026 onward, add the $4,800 take-home to whatever the sheet logs.",
+    "note": "Closed history. From September 2026 spending comes from card statements plus what Joseph enters on the page (Joseph, 12 Dec 2026). The sheet is no longer read.",
     "months": [
       {
         "m": "2026-01",
         "income": 3020.0,
-        "expense": 3366.05,
-        "cashFlow": -346.05
+        "expense": 3456.05,
+        "cashFlow": -436.05
       },
       {
         "m": "2026-02",
@@ -75,8 +75,8 @@
       {
         "m": "2026-03",
         "income": 2174.0,
-        "expense": 2173.1,
-        "cashFlow": 0.9
+        "expense": 2557.5,
+        "cashFlow": -383.5
       },
       {
         "m": "2026-04",
@@ -104,22 +104,22 @@
       },
       {
         "m": "2026-08",
-        "income": 800.0,
-        "expense": 21.8,
-        "cashFlow": 778.2,
-        "partial": true
+        "income": 10285.0,
+        "expense": 4184.59,
+        "cashFlow": 6100.41,
+        "salaryLogged": 8569.0
       }
     ],
     "yearTotals": {
-      "income": 15769.0,
-      "expense": 22647.34,
-      "cashFlow": -6878.34,
-      "avgIncome": 1314.08,
-      "avgExpense": 1887.28,
-      "avgCashFlow": -573.2
+      "income": 25254.0,
+      "expense": 27284.53,
+      "cashFlow": -2030.53,
+      "avgIncome": 3156.75,
+      "avgExpense": 3410.57,
+      "avgCashFlow": -253.82
     },
     "incomeByCategory": {
-      "_note": "Annual Overview → Monthly Income table. One row per category, values Jan..Aug 2026.",
+      "_note": "January to August 2026, from the Transactions tab.",
       "months": [
         "2026-01",
         "2026-02",
@@ -144,22 +144,7 @@
             0.0
           ],
           "total": 4000.0,
-          "avg": 333.33
-        },
-        {
-          "name": "Cialfo",
-          "values": [
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0
-          ],
-          "total": 0.0,
-          "avg": 0.0
+          "avg": 500.0
         },
         {
           "name": "Other",
@@ -171,10 +156,10 @@
             378.0,
             574.0,
             756.0,
-            0.0
+            616.0
           ],
-          "total": 5869.0,
-          "avg": 489.08
+          "total": 6485.0,
+          "avg": 810.62
         },
         {
           "name": "Pocket Money",
@@ -186,73 +171,85 @@
             800.0,
             800.0,
             800.0,
-            800.0
+            1100.0
           ],
-          "total": 5900.0,
-          "avg": 491.67
+          "total": 6200.0,
+          "avg": 775.0
         },
         {
-          "name": "Enterprise Singapore",
+          "name": "Visa",
           "values": [
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            8569.0
           ],
-          "total": 0.0,
-          "avg": 0.0
+          "total": 8569.0,
+          "avg": 1071.12
         }
       ]
     },
-    "expenseByCategory": {
-      "_note": "Monthly Overview tab, which computes ONE month at a time from its own Month/Year selector. It was set to July 2026 when read, so this split is July 2026 only. Other months have totals but no category split available from these two tabs.",
-      "month": "2026-07",
-      "rows": [
-        {
-          "name": "Travel",
-          "amount": 4543.0
-        },
-        {
-          "name": "Transport",
-          "amount": 164.3
-        },
-        {
-          "name": "Firstfruits",
-          "amount": 156.0
-        },
-        {
-          "name": "Insurance",
-          "amount": 82.2
-        },
-        {
-          "name": "Food & Drinks",
-          "amount": 54.3
-        },
-        {
-          "name": "Gym Membership",
-          "amount": 0.0
-        },
-        {
-          "name": "CPF Contribution",
-          "amount": 0.0
-        },
-        {
-          "name": "Handphone Bills",
-          "amount": 0.0
-        },
-        {
-          "name": "Savings",
-          "amount": 0.0
-        },
-        {
-          "name": "Miscellaneous",
-          "amount": 0.0
-        }
-      ]
+    "categoriesByMonth": {
+      "2026-01": {
+        "Food & Drinks": 2668.8,
+        "Transport": 78.6,
+        "Miscellaneous": 36.45,
+        "Firstfruits": 500.0,
+        "Other": 90.0,
+        "Insurance": 82.2
+      },
+      "2026-02": {
+        "Food & Drinks": 1935.5,
+        "Firstfruits": 300.0,
+        "Transport": 1.3,
+        "Insurance": 82.2
+      },
+      "2026-03": {
+        "Transport": 120.7,
+        "Gym Membership": 98.0,
+        "Food & Drinks": 1440.2,
+        "Insurance": 514.2,
+        "Other": 384.4
+      },
+      "2026-04": {
+        "Transport": 72.4,
+        "Food & Drinks": 2224.54,
+        "Gym Membership": 52.0,
+        "Travel": 247.1,
+        "Insurance": 82.2
+      },
+      "2026-05": {
+        "Food & Drinks": 423.71,
+        "Travel": 2295.04,
+        "Transport": 113.7,
+        "Insurance": 82.2
+      },
+      "2026-06": {
+        "Food & Drinks": 122.1,
+        "Transport": 96.3,
+        "Miscellaneous": 184.0,
+        "Travel": 3290.1,
+        "Firstfruits": 400.0,
+        "Insurance": 82.2
+      },
+      "2026-07": {
+        "Transport": 164.3,
+        "Travel": 4543.0,
+        "Food & Drinks": 54.3,
+        "Insurance": 82.2,
+        "Firstfruits": 156.0
+      },
+      "2026-08": {
+        "Transport": 299.3,
+        "Food & Drinks": 2346.09,
+        "Other": 600.0,
+        "Insurance": 82.2,
+        "Firstfruits": 857.0
+      }
     }
   },
   "scope": {
@@ -287,21 +284,9 @@
     ]
   },
   "liabilities": {
-    "_note": "Confirmed by Joseph. School Loan amortises $1,000/mo to his mother from Sep 2026. Mortgage is not drawn until Q1 2028.",
+    "_note": "The loan to Joseph's mother was taken off at his request, 12 Dec 2026. Mortgage is not drawn until Q1 2028.",
     "currency": "SGD",
     "rows": [
-      {
-        "key": "schoolLoan",
-        "name": "School Loan",
-        "principal": 33000.0,
-        "outstanding": 33000.0,
-        "repayMonthly": 1000.0,
-        "repayStarts": "2026-09",
-        "startsOn": null,
-        "placeholder": false,
-        "note": "Owed to Joseph's mother. Begins reducing $1,000/mo from Sep 2026.",
-        "countsInNetWorth": true
-      },
       {
         "key": "mortgage",
         "name": "Mortgage",
@@ -425,13 +410,13 @@
   },
   "decisions": [
     {
-      "name": "Enter the three balances on each tab",
-      "detail": "Cash, Investment and CPF OA, for Joseph and for Melissa. BTO's CPF-first split cannot be computed until both CPF OA figures exist."
+      "name": "Upload each card statement once a month",
+      "detail": "Under Spending habits. Every card adds to the month; none replaces another."
     },
     {
-      "name": "Keep logging in Monthly Overview",
-      "detail": "From Aug 2026 the sheet only needs to capture income beyond the $4,800 salary, plus all expenses."
+      "name": "Add what the cards miss",
+      "detail": "Insurance, tithe and cash, in the monthly calculator. Press Save to count them."
     }
   ],
-  "footer": "Finance Intern — Steven · Source: My Income & Expenses (Monthly Overview + Annual Overview, Jan 2026 onwards)"
+  "footer": "Finance Intern — Steven · Card statements and your entries from September 2026"
 }

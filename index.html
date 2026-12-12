@@ -247,6 +247,37 @@
   .exec-actions{display:flex; align-items:center; gap:9px; flex-wrap:wrap; margin-top:13px;}
 
   /* ---- statement import ---- */
+  /* monthly calculator */
+  #p-calc summary{margin-bottom:0; cursor:pointer; list-style:none; display:flex; align-items:center; justify-content:space-between;}
+  #p-calc summary::-webkit-details-marker{display:none;}
+  #p-calc summary::marker{content:"";}
+  #p-calc summary::after{content:""; width:8px; height:8px; margin:0 6px 4px; border:solid var(--ink-soft); border-width:0 1.5px 1.5px 0; transform:rotate(45deg); transition:transform .18s;}
+  #p-calc details[open] summary::after{transform:rotate(225deg); margin-bottom:-4px;}
+  #p-calc summary:focus-visible{outline:2px solid var(--clay); outline-offset:6px; border-radius:6px;}
+  .calc-top{display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:12px 0 16px;}
+  .calc-save{display:flex; align-items:center; gap:12px; margin-top:14px; font-size:12.5px; color:var(--ink-soft);}
+  .calc-save .btn:disabled{opacity:.45; cursor:default;}
+  .calc{display:grid; grid-template-columns:1.62fr 1fr; gap:14px 26px;}
+  .calc h3{font-size:12.5px; font-weight:600; margin:0 0 10px; color:var(--ink-soft);}
+  .calc-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(172px,1fr)); gap:12px;}
+  .calc-f label{display:block; font-size:11.5px; color:var(--ink-soft); font-weight:500; margin-bottom:5px;}
+  .calc-f .in{position:relative; display:block;}
+  .calc-f .in::before{content:"$"; position:absolute; left:12px; top:50%; transform:translateY(-50%); font-size:12.5px; color:var(--ink-faint);}
+  .calc-f input,.calc-new input{width:100%; font:inherit; font-size:16px; font-variant-numeric:tabular-nums; color:var(--ink); background:var(--paper);
+    border:1px solid var(--line); border-radius:10px; padding:9px 12px 9px 27px;}
+  .calc-new input{padding-left:12px; width:170px;}
+  .calc-f input:focus,.calc-new input:focus{outline:none; border-color:var(--clay); box-shadow:0 0 0 3px var(--clay-soft);}
+  .calc-f input.set{border-color:var(--pine); background:var(--pine-soft);}
+  .calc-f input.bad{border-color:var(--neg);}
+  .calc-sub{min-height:22px; font-size:11.5px; color:var(--ink-faint); padding-top:3px;}
+  .calc-sub .linkbtn{font-size:11.5px; margin:0; padding:3px 0;}
+  .calc-new{display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;}
+  .calc-sum{border-top:1px solid var(--line); margin-top:8px; padding-top:6px;}
+  .calc-sum .drow.big{font-size:15px;}
+  .calc-wed{font-size:12px; color:var(--ink-soft); line-height:1.6; margin-top:14px; padding-top:13px; border-top:1px solid var(--line-soft);}
+  .calc-wed a{color:var(--clay);}
+  @media (max-width:860px){ .calc{grid-template-columns:1fr;} }
+  @media (max-width:480px){ .calc-grid{grid-template-columns:1fr 1fr;} .calc-new input{flex:1; width:auto; min-width:0;} }
   .stmt-box{border:1px solid var(--line); border-radius:12px; padding:16px 17px; margin:14px 0 4px;
             background:var(--paper-2);}
   .stmt-head{display:flex; align-items:center; gap:10px; margin-bottom:9px; font-size:13.5px;}
@@ -422,7 +453,8 @@
     .const-wrap{grid-template-columns:1fr;}
     .controlrow{grid-template-columns:1fr;} .kpis{grid-template-columns:repeat(2,1fr);}
   }
-  @media (max-width:620px){ .kpis{grid-template-columns:1fr;} .faq-hero{padding:26px 22px;} .faq-hero h1{font-size:28px;} }
+  .row-three>.card{min-width:0;}
+  @media (max-width:620px){ .donut-row{grid-template-columns:1fr !important; justify-items:center;} .kpis{grid-template-columns:1fr;} .faq-hero{padding:26px 22px;} .faq-hero h1{font-size:28px;} }
   @media (prefers-reduced-motion:reduce){*{animation:none!important; transition:none!important;}}
 </style>
 </head>
@@ -488,6 +520,9 @@ const SCOPES={};                    // id -> {raw, model, opts}
 const ORDER=["joseph","melissa","combined"];
 let ACTIVE="joseph";
 
+const catRows=c=>Object.entries(c||{}).map(([name,amount])=>({name,amount}))
+  .filter(r=>r.amount>0).sort((a,b)=>b.amount-a.amount);
+
 function buildModel(d){
   const M={};
   M.raw=d;
@@ -508,19 +543,19 @@ function buildModel(d){
   M.months=(A.months||[]).map(r=>{
     const idx=parseWhen(r.m);
     const salaried=M.salaryFrom!=null&&idx>=M.salaryFrom;
-    const salary=salaried?(M.earnerTakeHome||0):0;
-    return {key:r.m, idx, ledgerIncome:r.income, salary, income:r.income+salary,
-            expense:r.expense, cashFlow:r.income+salary-r.expense, partial:!!r.partial, salaried};
+    // salaryLogged: that month's pay is already inside r.income, so it is never added again
+    const logged=r.salaryLogged!=null, salary=logged?r.salaryLogged:salaried?(M.earnerTakeHome||0):0;
+    const income=logged?r.income:r.income+salary;
+    return {key:r.m, idx, ledgerIncome:income-salary, salary, income,
+            expense:r.expense, cashFlow:income-r.expense, partial:!!r.partial, salaried};
   });
   M.baseMonths=M.months;                       // the sheet alone, before any import
   M.todayFallback=parseWhen(d.period?.generatedAt)||mi(2026,7);
   M.today=M.months.length?M.months[M.months.length-1].idx:M.todayFallback;
 
-  M.expenseCats=(A.expenseByCategory?.rows||[]).filter(r=>r.amount>0).sort((a,b)=>b.amount-a.amount);
-  M.expenseCatsMonth=A.expenseByCategory?.month||null;
-  M.catsByMonth={};
-  if(M.expenseCatsMonth&&M.expenseCats.length)
-    M.catsByMonth[M.expenseCatsMonth]={rows:M.expenseCats,source:"sheet"};
+  M.sheetCats={};                              // the old sheet's category split, month by month
+  Object.entries(A.categoriesByMonth||{}).forEach(([k,c])=>{M.sheetCats[k]={rows:catRows(c),source:"sheet"};});
+  M.catsByMonth=Object.assign({},M.sheetCats);
   M.imports={};
   M.yearTotals=A.yearTotals||null;
 
@@ -571,10 +606,9 @@ function buildCombinedRaw(dJ,dM){
 
 /** Folds saved statement figures into each scope's model.
  *
- *  A card statement is a SUBSET of spending — it misses cash, GIRO and any
- *  other card — so it never overwrites a month the sheet already reports.
- *  Where the sheet is silent the import fills the gap and is labelled as card
- *  spend; where both exist, both are shown and a divergence is flagged. */
+ *  Months in the data file are closed history from the old sheet: they stand,
+ *  and a statement for one is shown beside it, never added. Every later month
+ *  is its card statements plus the boxes filled in the monthly calculator. */
 function applyImports(){
   ORDER.forEach(id=>{
     const sc=SCOPES[id]; if(!sc) return;
@@ -582,38 +616,68 @@ function applyImports(){
     const imps=id==="combined"?combinedImports():((S.imports&&S.imports[id])||{});
     m.imports=imps;
 
-    const byKey={};
+    const extra=id==="combined"?combinedExtra():((S.extra&&S.extra[id])||{});
+    const byKey={}, cats=Object.assign({},m.sheetCats);
     (m.baseMonths||[]).forEach(r=>{byKey[r.key]=Object.assign({},r);});
-    Object.entries(imps).forEach(([k,rec])=>{
-      const idx=parseWhen(k); if(idx==null) return;
+    [...new Set([...Object.keys(imps),...Object.keys(extra)])].forEach(k=>{
+      const idx=parseWhen(k), rec=imps[k]; if(idx==null) return;
+      const alt=rec?{rows:catRows(rec.cats),source:"statement"}:null;
       if(byKey[k]){
-        byKey[k].cardSpend=rec.total;                       // sheet figure stands
-        byKey[k].importCount=rec.count;
-        byKey[k].hasImport=true;
-      }else{
-        const salaried=m.salaryFrom!=null&&idx>=m.salaryFrom;
-        const salary=salaried?(m.earnerTakeHome||0):0;
-        byKey[k]={key:k, idx, ledgerIncome:0, salary, income:salary,
-                  expense:rec.total, cashFlow:salary-rec.total, partial:false, salaried,
-                  hasImport:true, importOnly:true, cardSpend:rec.total, importCount:rec.count};
+        if(!rec) return;
+        Object.assign(byKey[k],{cardSpend:rec.total,importCount:rec.count,hasImport:true});   // history stands
+        if(alt.rows.length) cats[k]=cats[k]?Object.assign({},cats[k],{alt}):alt;
+        return;
       }
+      const x=extra[k]||{}, out=x.out||{}, inn=x.in||{};
+      const sum=o=>Math.round(Object.values(o).reduce((t,v)=>t+v.a,0)*100)/100;
+      const added=sum(out), typedPay=inn.Salary?inn.Salary.a:null;
+      const salaried=m.salaryFrom!=null&&idx>=m.salaryFrom;
+      const salary=typedPay!=null?typedPay:salaried?(m.earnerTakeHome||0):0;
+      const ledgerIncome=Math.round((sum(inn)-(typedPay||0))*100)/100, cards=rec?rec.total:0;
+      const expense=Math.round((cards+added)*100)/100, income=salary+ledgerIncome;
+      byKey[k]={key:k, idx, ledgerIncome, salary, income, expense, cashFlow:income-expense, salaried:salaried||typedPay!=null,
+                partial:idx>=stmtCurrentMonth()||!rec, running:idx>=stmtCurrentMonth(), live:true,
+                noStatement:!rec, hasImport:!!rec, cardSpend:cards, added, importCount:rec?rec.count:0};
+      const merged=Object.assign({},rec&&rec.cats);
+      Object.entries(out).forEach(([c,v])=>{merged[c]=Math.round(((merged[c]||0)+v.a)*100)/100;});
+      const rows=catRows(merged);
+      if(rows.length) cats[k]={rows,source:added?(rec?"both":"entries"):"statement"};
     });
     m.months=Object.values(byKey).sort((a,b)=>a.idx-b.idx);
     m.today=m.months.length?m.months[m.months.length-1].idx:m.todayFallback;
-
-    m.catsByMonth={};
-    if(m.expenseCatsMonth&&m.expenseCats.length)
-      m.catsByMonth[m.expenseCatsMonth]={rows:m.expenseCats,source:"sheet"};
-    Object.entries(imps).forEach(([k,rec])=>{
-      const rows=Object.entries(rec.cats||{}).map(([name,amount])=>({name,amount}))
-        .filter(r=>r.amount>0).sort((a,b)=>b.amount-a.amount);
-      if(!rows.length) return;
-      if(m.catsByMonth[k]) m.catsByMonth[k].alt={rows,source:"statement"};
-      else m.catsByMonth[k]={rows,source:"statement"};
-    });
+    m.catsByMonth=cats;
   });
   if(S.month&&!M.months.some(x=>x.key===S.month))
     S.month=M.months.length?M.months[M.months.length-1].key:null;
+}
+
+/** One month holds one part per statement, so a second card adds to it. */
+function foldParts(parts){
+  const out={total:0,count:0,cats:{},parts,at:null}, r=n=>Math.round(n*100)/100;
+  Object.values(parts).forEach(p=>{out.total=r(out.total+p.total); out.count+=p.count||0;
+    Object.entries(p.cats||{}).forEach(([c,v])=>{out.cats[c]=r((out.cats[c]||0)+v);});
+    if(!out.at||p.at>out.at) out.at=p.at;});
+  return Object.keys(parts).length?out:null;
+}
+const partsOf=rec=>!rec?{}:rec.parts||{[rec.statementId||"earlier"]:rec};
+function putPart(scope,k,part){
+  const sc=S.imports[scope]=S.imports[scope]||{};
+  sc[k]=foldParts(Object.assign({},partsOf(sc[k]),{[part.statementId]:part}));
+}
+function dropPart(scope,k,id){
+  const sc=S.imports[scope]; if(!sc) return;
+  const parts=Object.assign({},partsOf(sc[k])); delete parts[id];
+  const rec=foldParts(parts); if(rec) sc[k]=rec; else delete sc[k];
+}
+
+/** Combined adds both people's calculator boxes together. */
+function combinedExtra(){
+  const out={};
+  ["joseph","melissa"].forEach(sc=>Object.entries((S.extra&&S.extra[sc])||{}).forEach(([k,m])=>
+    Object.entries(m).forEach(([side,cells])=>Object.entries(cells).forEach(([c,v])=>{
+      const o=((out[k]=out[k]||{})[side]=out[k][side]||{});
+      o[c]={a:Math.round(((o[c]?o[c].a:0)+v.a)*100)/100};}))));
+  return out;
 }
 
 /** Combined adds the two people's statement months together. */
@@ -633,7 +697,7 @@ function combinedImports(){
 
 /* ================= 2. STATE ================= */
 const LS="financeIntern.v3";
-const S={tab:"joseph", horizon:24, cursor:0, month:null, balances:{}, goalAmt:{}, imports:{}, merchantRules:[], catSource:"sheet",
+const S={tab:"joseph", horizon:24, cursor:0, month:null, balances:{}, goalAmt:{}, imports:{}, extra:{}, merchantRules:[], catSource:"sheet",
          includeMelissa:false, shifts:{}, preview:null, selectedGoal:null};
 /* ---- persistence ----------------------------------------------------------
    Typed numbers live server-side in KV (functions/api/state.js) so they survive
@@ -641,17 +705,28 @@ const S={tab:"joseph", horizon:24, cursor:0, month:null, balances:{}, goalAmt:{}
    kept only as an offline mirror — if the server is unreachable the dashboard
    keeps working and says which mode it is in, rather than quietly losing input. */
 const SYNC={mode:"loading", at:null, err:null, inflight:false, timer:null, pending:null};
-const emptyPatch=()=>({set:{},unset:[],goalAmt:{},unsetGoalAmt:[],setImports:[],unsetImports:[],upsertMerchantRules:[]});
+const emptyPatch=()=>({set:{},unset:[],goalAmt:{},unsetGoalAmt:[],setImports:[],unsetImports:[],setExtra:[],unsetExtra:[],upsertMerchantRules:[]});
 const pendingEmpty=p=>!Object.keys(p.set).length&&!p.unset.length
                     &&!Object.keys(p.goalAmt).length&&!p.unsetGoalAmt.length
-                    &&!p.setImports.length&&!p.unsetImports.length&&!p.upsertMerchantRules.length;
+                    &&!p.setImports.length&&!p.unsetImports.length&&!p.setExtra.length&&!p.unsetExtra.length&&!p.upsertMerchantRules.length;
 SYNC.pending=emptyPatch();
 
 function cacheLocal(){try{localStorage.setItem(LS,JSON.stringify(
-  {balances:S.balances,goalAmt:S.goalAmt,imports:S.imports,merchantRules:S.merchantRules,includeMelissa:S.includeMelissa}));}catch(_){}}
+  {balances:S.balances,goalAmt:S.goalAmt,imports:S.imports,extra:S.extra,merchantRules:S.merchantRules,includeMelissa:S.includeMelissa,
+   pending:SYNC.sending?mergePatch(mergePatch(emptyPatch(),SYNC.sending),SYNC.pending):SYNC.pending}));}catch(_){}}
 function loadCache(){try{const j=JSON.parse(localStorage.getItem(LS)||"{}");
-  S.balances=j.balances||{}; S.goalAmt=j.goalAmt||{}; S.imports=j.imports||{}; S.merchantRules=j.merchantRules||[];
-  S.includeMelissa=!!j.includeMelissa;}catch(_){}}
+  S.balances=j.balances||{}; S.goalAmt=j.goalAmt||{}; S.imports=j.imports||{}; S.merchantRules=j.merchantRules||[]; S.extra=j.extra||{};
+  S.includeMelissa=!!j.includeMelissa;
+  if(j.pending) SYNC.pending=mergePatch(emptyPatch(),j.pending);}catch(_){}}
+/* The server record replaces ours; boxes typed since then are laid back on top. */
+function adopt(j){
+  S.balances=j.values||{}; S.goalAmt=j.goalAmt||{}; S.imports=j.imports||{}; S.extra=j.extra||{}; S.merchantRules=j.merchantRules||[];
+  SYNC.pending.setExtra.forEach(it=>putExtra(it)); SYNC.pending.unsetExtra.forEach(it=>dropExtra(it));
+}
+function putExtra(it){const s=S.extra[it.scope]=S.extra[it.scope]||{}, m=s[it.month]=s[it.month]||{}, o=m[it.side]=m[it.side]||{};
+  o[it.cat]=it.x?{a:it.a,x:it.x}:{a:it.a};}
+function dropExtra(it){const s=S.extra[it.scope], m=s&&s[it.month], o=m&&m[it.side]; if(!o) return;
+  delete o[it.cat]; if(!Object.keys(o).length) delete m[it.side]; if(!Object.keys(m).length) delete s[it.month];}
 
 function setSync(mode,err){SYNC.mode=mode; if(err!==undefined) SYNC.err=err; paintSync();}
 function syncText(){
@@ -686,8 +761,9 @@ async function loadState(){
   const localImps=JSON.parse(JSON.stringify(S.imports||{}));
   try{
     const j=await pullServer();
-    S.balances=j.values||{}; S.goalAmt=j.goalAmt||{}; S.imports=j.imports||{}; S.merchantRules=j.merchantRules||[];
+    adopt(j);
     SYNC.at=j.updatedAt; setSync("server",null);
+    if(!pendingEmpty(SYNC.pending)) await flushSave();      // typed last time but never confirmed
     const serverEmpty=!Object.keys(S.balances).length&&!Object.keys(S.goalAmt).length
                      &&!Object.keys(S.imports).length;
     const haveLocal=Object.keys(localVals).length||Object.keys(localGoals).length
@@ -708,30 +784,41 @@ async function loadState(){
 }
 
 function queueSave(patch){
-  const p=SYNC.pending;
-  Object.assign(p.set,patch.set||{});
-  Object.assign(p.goalAmt,patch.goalAmt||{});
-  (patch.unset||[]).forEach(k=>{delete p.set[k]; if(!p.unset.includes(k)) p.unset.push(k);});
-  (patch.unsetGoalAmt||[]).forEach(k=>{delete p.goalAmt[k]; if(!p.unsetGoalAmt.includes(k)) p.unsetGoalAmt.push(k);});
-  (patch.setImports||[]).forEach(it=>{
-    p.unsetImports=p.unsetImports.filter(u=>!(u.scope===it.scope&&u.month===it.month));
-    p.setImports=p.setImports.filter(s=>!(s.scope===it.scope&&s.month===it.month)).concat([it]);});
-  (patch.unsetImports||[]).forEach(it=>{
-    p.setImports=p.setImports.filter(s=>!(s.scope===it.scope&&s.month===it.month));
-    if(!p.unsetImports.some(u=>u.scope===it.scope&&u.month===it.month)) p.unsetImports.push(it);});
-  (patch.upsertMerchantRules||[]).forEach(rule=>{
-    p.upsertMerchantRules=p.upsertMerchantRules.filter(x=>x.merchant!==rule.merchant).concat([rule]);});
+  mergePatch(SYNC.pending,patch);
   cacheLocal();
   setSync("saving");
   clearTimeout(SYNC.timer);
   SYNC.timer=setTimeout(flushSave,600);
+}
+/* Later edits win. A statement is keyed by its own id, so two cards never displace each other. */
+function mergePatch(p,patch){
+  const sameImport=(a,b)=>a.scope===b.scope&&a.month===b.month&&(a.part?.statementId||a.part||"")===(b.part?.statementId||b.part||"");
+  const sameBox=(a,b)=>["scope","month","side","cat"].every(k=>a[k]===b[k]);
+  Object.assign(p.set,patch.set||{});
+  p.unset=p.unset.filter(k=>!(k in (patch.set||{}))); p.unsetGoalAmt=p.unsetGoalAmt.filter(k=>!(k in (patch.goalAmt||{})));   // the later edit wins
+  Object.assign(p.goalAmt,patch.goalAmt||{});
+  (patch.unset||[]).forEach(k=>{delete p.set[k]; if(!p.unset.includes(k)) p.unset.push(k);});
+  (patch.unsetGoalAmt||[]).forEach(k=>{delete p.goalAmt[k]; if(!p.unsetGoalAmt.includes(k)) p.unsetGoalAmt.push(k);});
+  (patch.setImports||[]).forEach(it=>{
+    p.unsetImports=p.unsetImports.filter(u=>!sameImport(u,it));
+    p.setImports=p.setImports.filter(s=>!sameImport(s,it)).concat([it]);});
+  (patch.unsetImports||[]).forEach(it=>{
+    p.setImports=p.setImports.filter(s=>!(sameImport(s,it)||s.scope===it.scope&&(it.month==="*"||!it.part&&s.month===it.month)));
+    if(!p.unsetImports.some(u=>sameImport(u,it))) p.unsetImports.push(it);});
+  (patch.setExtra||[]).forEach(it=>{
+    p.unsetExtra=p.unsetExtra.filter(u=>!sameBox(u,it)); p.setExtra=p.setExtra.filter(s=>!sameBox(s,it)).concat([it]);});
+  (patch.unsetExtra||[]).forEach(it=>{
+    p.setExtra=p.setExtra.filter(s=>!sameBox(s,it)); p.unsetExtra=p.unsetExtra.filter(u=>!sameBox(u,it)).concat([it]);});
+  (patch.upsertMerchantRules||[]).forEach(rule=>{
+    p.upsertMerchantRules=p.upsertMerchantRules.filter(x=>x.merchant!==rule.merchant).concat([rule]);});
+  return p;
 }
 
 async function flushSave(){
   clearTimeout(SYNC.timer);
   if(SYNC.inflight){SYNC.timer=setTimeout(flushSave,300); return false;}
   if(pendingEmpty(SYNC.pending)) return true;
-  const body=SYNC.pending; SYNC.pending=emptyPatch();
+  const body=SYNC.sending=SYNC.pending; SYNC.pending=emptyPatch();
   SYNC.inflight=true;
   try{
     const r=await fetch("/api/state",{method:"PATCH",credentials:"same-origin",
@@ -739,31 +826,35 @@ async function flushSave(){
     if(!r.ok){
       let m="HTTP "+r.status;
       try{const j=await r.json(); if(j&&j.message) m=j.message;}catch(_){}
-      throw new Error(m);
+      throw Object.assign(new Error(m),{refused:r.status===400||r.status===413});
     }
     const j=await r.json();
     // Adopt the merged record so a field the other device changed shows up here.
-    S.balances=j.values||{}; S.goalAmt=j.goalAmt||{}; S.imports=j.imports||{}; S.merchantRules=j.merchantRules||[];
+    SYNC.sending=null; adopt(j);
     SYNC.at=j.updatedAt; setSync("server",null);
     cacheLocal(); applyImports();
     refreshExceptFill();          // never re-renders #p-fill, so typing isn't interrupted
     return true;
   }catch(e){
-    setSync("local",e.message);   // the local mirror already holds it
+    if(!e.refused) SYNC.pending=mergePatch(mergePatch(emptyPatch(),body),SYNC.pending);   // keep it for the next try
+    SYNC.sending=null; cacheLocal();
+    setSync("local",e.message);
     return false;
-  }finally{SYNC.inflight=false;}
+  }finally{SYNC.inflight=false; SYNC.sending=null;}
 }
 
 /* Coming back to the tab picks up anything the other device saved. */
 async function syncOnFocus(){
-  if(SYNC.mode==="local"||SYNC.inflight||!pendingEmpty(SYNC.pending)) return;
+  if(SYNC.inflight) return;
+  if(!pendingEmpty(SYNC.pending)){flushSave(); return;}
+  if(SYNC.mode==="local") return;
   try{
     const j=await pullServer();
     if(j.updatedAt===SYNC.at) return;
-    S.balances=j.values||{}; S.goalAmt=j.goalAmt||{}; S.imports=j.imports||{}; S.merchantRules=j.merchantRules||[];
+    adopt(j);
     SYNC.at=j.updatedAt; setSync("server",null); cacheLocal(); applyImports();
     if(!/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName||"")){
-      renderFill(); refresh(); renderCards();
+      renderFill(); refresh(); renderCards(); renderCalc();
     }
   }catch(_){/* transient — the chip only changes on a failed write */}
 }
@@ -800,7 +891,15 @@ const anyBalanceSet=()=>M.balanceFields.some(f=>balVal(f.key)!=null);
    figures regardless of which tab you happen to be on. */
 const cpfBalance=()=>balVal("cpfOaCombined");
 const cashBalance=()=>balVal("cashCombined");
-const goalAmount=g=>S.goalAmt[g.key]!=null?S.goalAmt[g.key]:g.amount;
+/* The wedding goal is what is left of the wedding dashboard's budget, unless typed over here. */
+const WED={data:null};
+const weddingLeft=()=>WED.data?Math.max(0,Math.round((WED.data.budget-WED.data.paid)*100)/100):null;
+const goalStated=g=>g.key==="wedding"&&weddingLeft()!=null?weddingLeft():g.amount;
+const goalAmount=g=>S.goalAmt[g.key]!=null?S.goalAmt[g.key]:goalStated(g);
+async function loadWedding(){
+  try{const r=await fetch("/api/wedding",{credentials:"same-origin",cache:"no-store"});
+    if(!r.ok) return; const j=await r.json(); if(Number.isFinite(j.budget)&&Number.isFinite(j.paid)) WED.data=j;}catch(_){}
+}
 
 /* ---- projection inputs ---- */
 function basis(){
@@ -922,7 +1021,7 @@ function renderShell(){
     <div class="topbar">
       <div class="brand"><div class="brand-badge">F</div>
         <div><div class="brand-name">Finance Intern</div>
-        <div class="brand-sub">SGD · Monthly Overview + Annual Overview · Jan 2026 onwards</div></div></div>
+        <div class="brand-sub">SGD · Card statements + your entries · Jan 2026 onwards</div></div></div>
       <div class="topbar-right">
         <span class="who" id="who"></span>
         <button class="signout" id="signout" type="button">Sign out</button>
@@ -965,6 +1064,7 @@ function personSkeleton(opts){
         <div class="card pad monthpick" id="monthpick"></div>
         <div class="kpis" id="kpis"></div>
       </div>
+      ${opts.cards?`<div class="card pad" id="p-calc" style="margin-bottom:14px"></div>`:""}
       <div class="row-map">
         <div class="card pad" id="p-map"></div>
         <div class="card pad" id="p-bars"></div>
@@ -1030,7 +1130,7 @@ function mountPerson(id){
   const combined=id==="combined";
   $("#view-"+id).innerHTML=combined?combinedSkeleton():personSkeleton({brief:sc.opts.brief, cards:id==="joseph"});
   const foot=$("#foot"); if(foot) foot.textContent=M.raw.footer||"";
-  renderIntegrity(); renderMonthPick(); renderMap(); renderBars(); renderAsk(); renderFill(); renderSpendingInsight(); renderCards();
+  renderIntegrity(); renderMonthPick(); renderMap(); renderBars(); renderAsk(); renderFill(); renderSpendingInsight(); renderCards(); renderCalc();
   if(combined){ renderGoalEditors(); renderSalaryCpf(); renderLedgerExtras(); }
   refresh();
   requestAnimationFrame(drawTicks);
@@ -1074,17 +1174,16 @@ function renderMonthPick(){
     <div class="lbl">Viewing period</div>
     <div class="row">
       <select id="sel-month" aria-label="Month">${M.months.map(m=>
-        `<option value="${m.key}" ${m.key===cur?.key?"selected":""}>${MONFULL[miM(m.idx)]}</option>`).join("")}</select>
+        `<option value="${m.key}" ${m.key===cur?.key?"selected":""}>${MONFULL[miM(m.idx)]}${years.length>1?" "+miY(m.idx):""}</option>`).join("")}</select>
       <select id="sel-year" aria-label="Year">${years.map(y=>
         `<option ${miY(cur?.idx||0)===y?"selected":""}>${y}</option>`).join("")}</select>
     </div>
     <div style="font-size:11.5px;color:var(--ink-faint);line-height:1.5">
-      ${cur?.partial?"Partial month — still in progress. ":""}${cur?.importOnly
-        ? "From an attached statement — card spend only, so cash and GIRO are not in it."
-        : (cur?.salaried
+      ${cur?.running?"Month still in progress. ":""}${cur?.noStatement?"No card statement for this month yet. ":""}${
+        (cur?.salaried
             ? "Includes "+fmt(cur.salary)+" salary plus "+fmt(cur.ledgerIncome)+" logged."
-            : "Pre-employment — ledger income only.")}
-      ${cur?.hasImport&&!cur?.importOnly
+            : cur?.live?"":"Pre-employment — ledger income only.")}
+      ${cur?.hasImport&&!cur?.live
         ? "<br>A statement for this month totals "+fmt(cur.cardSpend)+" of card spend."
         : ""}</div>`;
   $("#sel-month").onchange=e=>{S.month=e.target.value; refresh();};
@@ -1105,11 +1204,11 @@ function renderKPIs(){
     {ic:"↑",col:"var(--pine-deep)",bg:"var(--pine-soft)",label:"Income",
      value:rec?fmt(rec.income):(M.earnerTakeHome!=null?fmt(M.earnerTakeHome):"—"),
      note:rec?(rec.salaried?`${fmt(rec.salary)} salary + ${fmt(rec.ledgerIncome)} logged`
-                          :`${MONFULL[miM(rec.idx)]} ${miY(rec.idx)} · pre-employment`)
+                          :`${MONFULL[miM(rec.idx)]} ${miY(rec.idx)}${rec.live?"":" · pre-employment"}`)
               :(M.earnerTakeHome!=null?"Permanent monthly take-home · spending not connected":"—")},
     {ic:"↓",col:"var(--clay-deep)",bg:"var(--clay-soft)",label:"Expenses",
      value:rec?fmt(rec.expense):"—",
-     note:rec?`${MONFULL[miM(rec.idx)]} ${miY(rec.idx)} actual`:"—"},
+     note:rec?(rec.live?`${rec.noStatement?"no card statement yet":fmt(rec.cardSpend)+" on cards"} + ${fmt(rec.added)} added`:`${MONFULL[miM(rec.idx)]} ${miY(rec.idx)} actual`):"—"},
     {ic:"≡",col:savings!=null&&savings<0?"var(--neg)":"var(--pine)",
      bg:savings!=null&&savings<0?"var(--neg-soft)":"var(--pine-soft)",label:"Savings",
      value:savings!=null?fmt(savings,{signed:true}):"—",
@@ -1380,7 +1479,7 @@ function donut(items,total,centerLabel,centerSub){
       <span style="flex:1;color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(it.name)}</span>
       <b class="num" style="font-weight:600">${fmt(it.value,{compact:true})}</b>
       <span style="color:var(--ink-faint);width:38px;text-align:right">${total>0?(it.value/total*100).toFixed(0):0}%</span></div>`).join("");
-  return `<div style="display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:center">
+  return `<div class="donut-row" style="display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:center">
     <svg class="viz" style="width:190px" viewBox="0 0 ${W} ${H}">${segs}
       <text x="${cx}" y="${cy-2}" text-anchor="middle" style="font-family:var(--serif);font-size:17px;fill:var(--ink)">${centerLabel}</text>
       <text x="${cx}" y="${cy+14}" text-anchor="middle" class="ax">${esc(centerSub)}</text></svg>
@@ -1422,12 +1521,9 @@ function renderExpenseCats(){
   if(entry&&alt&&S.catSource==="statement") entry=alt;
   const rows=entry?entry.rows:[];
   if(!rows.length){
-    const cm=M.expenseCatsMonth?parseWhen(M.expenseCatsMonth):null;
     host.innerHTML=`<div class="sec-head"><h2>Expenses by category</h2></div>
       <div class="empty"><div class="big">${rec?MONFULL[miM(rec.idx)]+" "+miY(rec.idx):"—"}</div>
-      <div>${cm!=null?`The Monthly Overview tab computes one month at a time and was set to
-        <b>${miLong(cm)}</b> when read, so only that month has a category split.<br>`:""}
-      ${rec?`The monthly total is still ${fmt(rec.expense)}. `:""}
+      <div>No spending recorded for this month yet.
       ${ACTIVE==="joseph"?"Upload a statement for this month under <b>Spending habits</b>":"Attach a statement for this month under <b>What can I do?</b>"} and the split is built from it.</div></div>`; return;}
   const W=430,pl=104,pr=54,pt=10,pb=28;
   const rowH=clamp(210/rows.length,26,36), H=pt+pb+rowH*rows.length, barH=Math.min(22,rowH-8);
@@ -1439,10 +1535,11 @@ function renderExpenseCats(){
       <text class="ax" x="${pl+w+7}" y="${y+barH/2+3.5}">${fmt(r.amount)}</text></g>`;}).join("");
   const total=rows.reduce((a,r)=>a+r.amount,0);
   const catTotal=rows.reduce((a,r)=>a+r.amount,0);
-  const fromStmt=entry.source==="statement";
+  const fromStmt=entry.source==="statement"&&!rec.live;
+  const from={statement:"from card statements",both:"statements + your entries",entries:"your entries only"}[entry.source];
   host.innerHTML=`<div class="sec-head"><h2>Expenses by category</h2>
       <span class="hint">${MONFULL[miM(rec.idx)]} ${miY(rec.idx)} · ranked</span>
-      ${fromStmt?`<span class="chip pine">from statement</span>`:""}
+      ${from?`<span class="chip ${entry.source==="entries"?"clay":"pine"}">${from}</span>`:""}
       ${alt?`<span class="sp"></span><div class="horizon" id="catsrc">
         <button data-src="sheet" aria-pressed="${S.catSource!=="statement"}">Sheet</button>
         <button data-src="statement" aria-pressed="${S.catSource==="statement"}">Statement</button></div>`:""}</div>
@@ -1490,7 +1587,7 @@ function renderSpendingInsight(){
           :`for ${MONFULL[miM(parseWhen(months[0].month))]} ${miY(parseWhen(months[0].month))}`},
         and suggests concrete cuts. Category totals only — no individual transaction ever leaves your browser.</div>`
       :`<div class="empty"><div class="big">No category data yet</div>
-        <div>Attach at least one card statement, or wait for a month the sheet has a category split for, and this
+        <div>Attach at least one card statement and this
         fills in.</div></div>`}</div>`;
   const btn=$("#insight-go");
   if(btn) btn.onclick=()=>askSpendingInsight(months);
@@ -1619,6 +1716,7 @@ function milesBucket(info){
 const milesLabel=k=>(window.MilesEngine&&MilesEngine.LEARNED[k]?MilesEngine.LEARNED[k].label:k);
 function milesLineCat(line){
   const st=STMT.lineState[line.idx];
+  if(st&&st.override==="__wedding") return "Wedding";
   if(st&&st.override) return st.override==="__review"?CAT_DEFAULT:(MILES_BUCKET[st.override]||"Miscellaneous");
   return milesBucket(line.info);
 }
@@ -1801,6 +1899,7 @@ async function milesTeach(idx, phrase, category){
 function milesCardHtml(l){
   const st=STMT.lineState[l.idx]||{};
   if(!l.info) return `<span class="unk">card unavailable — engine not loaded</span>`;
+  if(st.override==="__wedding") return "";
   if(st.override&&st.override!=="__review"&&!st.taught) return `<span class="unk">teach the correction to re-check the card</span>`;
   if(!l.info.known&&!st.taught) return `<span class="unk">unknown merchant — pick its category once and it is learned</span>`;
   const b=l.best; if(!b) return `<span class="unk">no card compared</span>`;
@@ -1819,6 +1918,7 @@ function milesLineHtml(l,k){
   const opts=window.MilesEngine?MilesEngine.LEARNED_CATEGORIES:[];
   const select=info?`<select data-cat aria-label="Category for ${esc(l.merchant)}">
       <option value="__review" ${cur==="__review"?"selected":""}>Needs Review</option>
+      <option value="__wedding" ${cur==="__wedding"?"selected":""}>Wedding</option>
       ${info.known&&!info.category?`<option value="__engine" ${cur==="__engine"?"selected":""}>as read: ${esc(info.readable)} → ${esc(milesBucket(info))}</option>`:""}
       ${opts.map(c=>`<option value="${c}" ${c===cur?"selected":""}>${esc(milesLabel(c))} → ${esc(MILES_BUCKET[c]||"Miscellaneous")}</option>`).join("")}
     </select>`:`<span class="unk">engine unavailable</span>`;
@@ -1827,7 +1927,7 @@ function milesLineHtml(l,k){
     :l.cat===CAT_DEFAULT?`<span class="chip clay plain">Needs Review</span>`:"";
   let teach="";
   const canTeach=!MILES.rulesError&&milesReady();
-  if(st.override&&st.override!=="__review"&&!st.taught){
+  if(st.override&&!st.override.startsWith("__")&&!st.taught){
     teach=`<div class="mp-teach">${canTeach?`Teach both dashboards: statements containing
       <input data-phrase value="${esc(st.phrase||l.phrase)}" aria-label="Merchant phrase"> are <b>${esc(milesLabel(st.override))}</b>
       <button class="btn sm primary" data-teach>Teach</button>
@@ -1870,14 +1970,14 @@ function renderMilesReview(){
     <div class="stmt-tools"><input id="stmt-search" placeholder="Filter merchant" value="${esc(STMT.filter||"")}">
       <button class="btn" id="mp-only-review" aria-pressed="${STMT.onlyReview?"true":"false"}">${STMT.onlyReview?"Show all lines":`Needs Review only (${review})`}</button></div>
     ${keys.map(k=>{const g=p.months[k], cats=Object.entries(g.cats).sort((a,b)=>b[1]-a[1]);
-      const idx=parseWhen(k), replacing=existing[k]!=null, picked=!(STMT.unpicked||{})[k];
+      const idx=parseWhen(k), old=partsOf(existing[k]), chip=partChip(old,g.id), picked=!(STMT.unpicked||{})[k];
       return `<div class="stmt-month">
         <div class="stmt-month-h">
           <label><input type="checkbox" class="stmt-pick" data-m="${esc(k)}" ${picked?"checked":""}>
             <b>${miLong(idx)}</b></label>
           <span class="num">${fmt(g.total)}</span>
           <span class="stmt-dim">${g.count} transaction${g.count===1?"":"s"}</span>
-          ${replacing?`<span class="chip clay">replaces a saved month</span>`:""}
+          ${chip}
         </div>
         <div class="stmt-cats">${cats.map(([c,v])=>`<span class="stmt-cat"><b>${esc(c)}</b> ${fmt(v)}</span>`).join("")}</div>
         <details class="stmt-lines" open><summary>${g.lines.length} transaction${g.lines.length===1?"":"s"} — category, MCC and best card for each; a correction teaches Miles Pilot</summary>
@@ -1888,7 +1988,7 @@ function renderMilesReview(){
     <div class="stmt-actions">
       <button class="btn primary" id="stmt-save">Save the ticked months</button>
       <button class="btn" id="stmt-discard">Discard</button>
-      <span class="stmt-dim">Saves the month, the count and the category totals — nothing else.</span>
+      <span class="stmt-dim">Saves the month, the card, the count and the category totals.</span>
     </div>
   </div>`;
   $$(".stmt-lines-in",host).forEach(el=>{if(scrolls[el.dataset.m]) el.scrollTop=scrolls[el.dataset.m];});
@@ -1916,25 +2016,21 @@ function renderMilesReview(){
   $("#stmt-save").onclick=async()=>{
     const picked=$$(".stmt-pick",host).filter(c=>c.checked).map(c=>c.dataset.m);
     if(!picked.length){setStmtStatus("Tick at least one month to save.","clay"); return;}
-    const saved=(S.imports&&S.imports.joseph)||{};
-    const toSave=picked.filter(k=>saved[k]?.statementId!==p.statementId);
-    if(!toSave.length){setStmtStatus("This statement was already saved. Nothing was added twice.","grey"); return;}
+    if(alreadyFromFolder("joseph",picked,STMT.card)) return;
     milesTotals(p.months);
-    const sets=toSave.map(k=>{const g=p.months[k];
-      S.imports.joseph=S.imports.joseph||{};
-      const rec={total:g.total,count:g.count,cats:g.cats,statementId:p.statementId,at:new Date().toISOString()};
-      S.imports.joseph[k]=rec;                       // note: g.lines is NOT included
-      return {scope:"joseph",month:k,rec};});
+    const sets=picked.map(k=>{const g=p.months[k];
+      const part={total:g.total,count:g.count,cats:g.cats,card:STMT.card||null,statementId:g.id,at:new Date().toISOString()};
+      putPart("joseph",k,part);                      // note: g.lines is NOT included
+      return {scope:"joseph",month:k,part};});
     queueSave({setImports:sets});
     applyImports();
     setStmtStatus("Saving securely…","grey");
     if(!await flushSave()){
-      queueSave({setImports:sets});
-      setStmtStatus("Not confirmed on the shared dashboard yet. Keep this page open and retry when the sync chip is green.","clay");
+      setStmtStatus("Not confirmed on the shared dashboard yet. It is kept on this device and will be sent when you come back to the page.","clay");
       return;
     }
     STMT.parsed=null; STMT.rows=null;
-    setStmtStatus(`Saved ${toSave.length} month${toSave.length===1?"":"s"}${toSave.length!==picked.length?"; duplicate month skipped":""}. The statement itself was never stored.`,"pine");
+    setStmtStatus(`Saved ${picked.length} month${picked.length===1?"":"s"}. The statement itself was never stored.`,"pine");
     renderMonthPick(); renderStmtPanel(true); refresh();
   };
 }
@@ -1953,13 +2049,15 @@ const CARDS=[
   {id:"krisflyerUob",   name:"KrisFlyer UOB",   iss:"UOB",       img:"assets/cards/krisflyer-uob.jpg",  engine:"krisflyer-uob"},
   {id:"mari",           name:"Mari Credit Card",iss:"MariBank",  img:"assets/cards/mari.webp",          engine:"mari-credit-card"},
   {id:"trustFreedom",   name:"Trust Freedom",   iss:"Trust Bank",img:"assets/cards/trust-freedom.jpg",  engine:null},
-  {id:"uobLadys",       name:"UOB Lady's",      iss:"UOB",       img:"assets/cards/uob-ladys.jpg",      engine:"uob-ladys"}
+  {id:"uobLadys",       name:"UOB Lady's",      iss:"UOB",       img:"assets/cards/uob-ladys.jpg",      engine:"uob-ladys", capMonth:true}
 ];
 /* engine: the card's slug in Miles Pilot's engine (null = not in its card data). */
 const ccKey=(id,f)=>`cc_${id}_${f}`;
 const ccGet=(id,f)=>{const v=S.balances[ccKey(id,f)]; return v==null?null:Number(v);};
 const ymd=d=>d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate();
 const ordinal=n=>n+(n%100>=11&&n%100<=13?"th":({1:"st",2:"nd",3:"rd"}[n%10]||"th"));
+/* capMonth: the bank counts this card's cap by calendar month, whatever the statement day. */
+const ccReset=c=>c.capMonth?1:ccGet(c.id,"day");
 /* Statement day d (1–28): the period resets on the d-th, as on Miles Pilot.
    No day set: a calendar month. */
 function ccPeriod(day,now=new Date()){
@@ -1970,13 +2068,13 @@ function ccPeriod(day,now=new Date()){
   return {start:ymd(start), next, days};
 }
 function ccSpent(c){
-  const p=ccPeriod(ccGet(c.id,"day"));
+  const p=ccPeriod(ccReset(c));
   const v=ccGet(c.id,"spent"), per=ccGet(c.id,"per");
   return v!=null&&per===p.start?v:null;
 }
 const ccNum=s=>{const n=Number(String(s).replace(/[^0-9.]/g,"")); return String(s).trim()===""||!isFinite(n)?null:n;};
 function ccCapHtml(c){
-  const lim=ccGet(c.id,"lim"), spent=ccSpent(c)||0, day=ccGet(c.id,"day"), p=ccPeriod(day);
+  const lim=ccGet(c.id,"lim"), spent=ccSpent(c)||0, day=ccGet(c.id,"day"), p=ccPeriod(ccReset(c));
   const left=lim!=null?Math.max(0,lim-spent):null, frac=lim?left/lim:0;
   const tone=frac>.5?"":frac>.2?"warn":"no";
   const top=lim!=null
@@ -2008,7 +2106,7 @@ function renderCards(){
             value="${lim!=null?nf(lim):""}" placeholder="Set" aria-label="${esc(c.name)} monthly limit"></span></label>
           <label>Statement day<span class="in"><input inputmode="numeric" maxlength="2" autocomplete="off" data-f="day"
             value="${day||""}" placeholder="1–28" aria-label="${esc(c.name)} statement day"></span></label>
-          <label class="wide">Spent this ${day?"statement period":"month"}<span class="in">S$<input inputmode="decimal"
+          <label class="wide">Spent this ${day&&!c.capMonth?"statement period":"month"}<span class="in">S$<input inputmode="decimal"
             autocomplete="off" data-f="spent" value="${spent!=null?nf(spent):""}" placeholder="0"
             aria-label="${esc(c.name)} spent this period"></span></label>
         </div></div>`;}).join("")}</div>`;
@@ -2025,11 +2123,11 @@ function renderCards(){
         if(f==="day"){
           const keep=ccSpent(c);      // a new statement day must not wipe spend typed this period
           put("day",n);
-          if(keep!=null) put("per",ccPeriod(n).start);
+          if(keep!=null) put("per",ccPeriod(c.capMonth?1:n).start);
           const lbl=tile.querySelector('[data-f="spent"]').closest("label").firstChild;
-          lbl.textContent=`Spent this ${n?"statement period":"month"}`;
+          lbl.textContent=`Spent this ${n&&!c.capMonth?"statement period":"month"}`;
         }else if(f==="spent"){
-          put("spent",n); put("per",n==null?null:ccPeriod(ccGet(c.id,"day")).start);
+          put("spent",n); put("per",n==null?null:ccPeriod(ccReset(c)).start);
         }else put(f,n);
         queueSave(patch); paint();
       };
@@ -2612,7 +2710,7 @@ const CAT_RULES=[
   ["Firstfruits",    /(church|tithe|offering|firstfruit|\bcru\b)/i],
   ["Shopping",       /(shopee|lazada|amazon|taobao|uniqlo|zara|h ?& ?m|cotton ?on|decathlon|ikea|courts|harvey ?norman|challenger|apple\.com|apple ?store|love ?bonito|sephora|watsons|guardian|\bmuji\b|daiso|popular|best ?denki)/i]
 ];
-const CATEGORIES=CAT_RULES.map(x=>x[0]);
+const CATEGORIES=CAT_RULES.map(x=>x[0]).concat(["Wedding"]);
 const CAT_DEFAULT="Needs Review";
 function normaliseMerchant(value){
   return String(value||"").toUpperCase().replace(/\bGRAB\s*\*?\s*FOOD\b/g,"GRABFOOD")
@@ -2757,9 +2855,10 @@ function parseLines(text){
   for(const raw of text.split(/\n/)){
     const line=raw.replace(/\s+/g," ").trim();
     if(!line||line.length<8) continue;
-    const dm=line.match(DATE_LEAD);
+    const two=line.match(/^\d{1,2} [A-Z]{3} (\d{1,2}) ([A-Z]{3})(?= )/i);   // "01 DEC 30 NOV SHOP": posted, then bought
+    const dm=two&&MONTH_ABBR[two[2].toLowerCase()]!=null?two:line.match(DATE_LEAD);
     if(!dm) continue;
-    const when=parseStmtDate(dm[0]);
+    const when=dm===two?{y:null,m:MONTH_ABBR[two[2].toLowerCase()],d:+two[1]}:parseStmtDate(dm[0]);
     if(!when) continue;
     const amounts=line.match(/\(?-?(?:S\$|SGD)?\s*\d[\d,]*\.\d{2}\)?(?:\s*CR)?/gi)||[];
     if(!amounts.length) continue;
@@ -2781,12 +2880,12 @@ function parseLines(text){
  *  statement year-end rolls back rather than landing in the future. */
 function inferYears(rows,text){
   const years=(text.match(/\b(20\d{2})\b/g)||[]).map(Number)
-    .filter(y=>y>=2000&&y<=miY(M.today)+1);
-  const docYear=years.length?Math.max(...years):miY(M.today);
+    .filter(y=>y>=2000&&y<=miY(stmtCurrentMonth()));
+  const docYear=years.length?Math.max(...years):miY(stmtCurrentMonth());
   rows.forEach(r=>{
     if(r.when.y!=null) return;
     let y=docYear;
-    if(mi(y,r.when.m)>M.today+1) y-=1;                          // don't land in the future
+    if(mi(y,r.when.m)>stmtCurrentMonth()) y-=1;                          // don't land in the future
     r.when.y=y;
   });
   return rows;
@@ -2850,8 +2949,9 @@ async function runStatement(){
       STMT.rows=rows; STMT.lineState={}; STMT.unpicked={}; STMT.filter=""; STMT.onlyReview=false;
       months=milesGroup(rows);
     }else months=groupByMonth(rows);
-    const statementId=await statementFingerprint(rows);
-    STMT.parsed={months,statementId,how,count:rows.length,period,dropped,scope:ACTIVE};
+    for(const k of Object.keys(months)) months[k].id=await statementFingerprint(   // per month, so re-reading with another period still matches
+      rows.filter(r=>r.when.y+"-"+String(r.when.m+1).padStart(2,"0")===k));
+    STMT.parsed={months,how,count:rows.length,period,dropped,scope:ACTIVE};
     STMT.needsPassword=false;
     setStmtStatus(`Read ${rows.length} purchase${rows.length===1?"":"s"} via ${how}`
       +(period?` and dated into ${esc(period)}`:"")+`. The file has been closed.`
@@ -2906,7 +3006,7 @@ function clearAllImports(){
   const ok=confirm(
     `Remove all ${months.length} imported statement month${months.length===1?"":"s"} for ${M.scope.person}?\n\n`+list+
     `\n\nThis clears them for everyone who uses this dashboard, not only this browser, and it cannot be undone.\n\n`+
-    `Nothing else is touched — balances, goal amounts and the sheet's own figures stay exactly as they are, `+
+    `Nothing else is touched — balances, goal amounts and your own entries stay exactly as they are, `+
     `and you can re-import from the original statements at any time.`);
   if(!ok) return;
   delete S.imports[ACTIVE];
@@ -2916,6 +3016,18 @@ function clearAllImports(){
   setStmtStatus(`Removed ${months.length} imported month${months.length===1?"":"s"}. Balances and goals were not touched.`,"grey");
   renderStmtPanel($("#stmt-panel")?.dataset.open==="1");
   refresh();
+}
+
+const cardName=id=>(CARDS.find(c=>c.id===id)||{name:"Card not chosen"}).name;
+function partChip(old,id){
+  const n=Object.keys(old).length;
+  return old[id]?`<span class="chip grey">already saved · saving again updates it</span>`
+    :n?`<span class="chip pine">adds to ${Object.values(old).map(p=>esc(p.card?cardName(p.card):"a statement")).join(", ")}</span>`:"";
+}
+/* Steven may already have read this statement from the folder. Its figures can differ slightly, so ask instead of guessing. */
+function alreadyFromFolder(scope,months,card){
+  const hit=months.filter(k=>Object.values(partsOf(((S.imports||{})[scope]||{})[k])).some(p=>p.src==="folder"&&(!card||p.card===card)));
+  return hit.length>0&&!confirm(`${hit.map(k=>miLong(parseWhen(k))).join(" and ")} already ${hit.length===1?"has":"have"} ${card?"this card":"a card"} from a statement Steven read. If this is the same statement, it would count twice.\n\nAdd it anyway?`);
 }
 
 /* ---- panel ---- */
@@ -2982,12 +3094,12 @@ function renderStmtPanel(open){
     <div id="stmt-review"></div>
     ${months.length?`<div class="stmt-saved">
       <div class="stmt-saved-h">Saved from statements · ${esc(M.scope.person)}</div>
-      ${months.map(k=>{const r=mine[k];
-        return `<div class="stmt-saved-row">
-          <span><b>${miLong(parseWhen(k))}</b> · ${fmt(r.total)} · ${r.count} transaction${r.count===1?"":"s"}</span>
+      ${months.flatMap(k=>Object.entries(partsOf(mine[k])).map(([id,r])=>
+        `<div class="stmt-saved-row">
+          <span><b>${miLong(parseWhen(k))}</b> · ${esc(cardName(r.card))} · ${fmt(r.total)} · ${r.count} transaction${r.count===1?"":"s"}</span>
           <span class="stmt-saved-cats">${Object.entries(r.cats||{}).sort((a,b)=>b[1]-a[1])
             .slice(0,3).map(([c,v])=>esc(c)+" "+fmt(v,{compact:true})).join(" · ")}</span>
-          <button class="linkbtn" data-delimp="${esc(k)}">remove</button></div>`;}).join("")}
+          <button class="linkbtn" data-delimp="${esc(k)}" data-part="${esc(id)}">remove</button></div>`)).join("")}
     </div>`:""}
   </div>`;
 
@@ -3000,9 +3112,9 @@ function renderStmtPanel(open){
   if(cardSel) cardSel.onchange=e=>{STMT.card=e.target.value; milesRebuild(); renderStmtReview();};
   $("#stmt-run").onclick=runStatement;
   $$("[data-delimp]",host).forEach(b=>b.onclick=()=>{
-    const k=b.dataset.delimp;
-    if(S.imports[ACTIVE]) delete S.imports[ACTIVE][k];
-    queueSave({unsetImports:[{scope:ACTIVE,month:k}]});
+    const k=b.dataset.delimp, part=b.dataset.part;
+    dropPart(ACTIVE,k,part);
+    queueSave({unsetImports:[{scope:ACTIVE,month:k,part}]});
     applyImports(); renderMonthPick(); renderStmtPanel(true); refresh();
   });
   renderStmtReview();
@@ -3027,14 +3139,14 @@ function renderStmtReview(){
       <select id="stmt-bulk-cat"><option value="">Bulk change category…</option>${CATEGORIES.concat([CAT_DEFAULT]).map(c=>`<option>${esc(c)}</option>`).join("")}</select>
       <button class="btn" id="stmt-bulk-apply">Apply to filtered</button></div>
     ${keys.map(k=>{const g=p.months[k], cats=Object.entries(g.cats).sort((a,b)=>b[1]-a[1]);
-      const idx=parseWhen(k), replacing=existing[k]!=null;
+      const idx=parseWhen(k), old=partsOf(existing[k]), chip=partChip(old,g.id);
       return `<div class="stmt-month">
         <div class="stmt-month-h">
           <label><input type="checkbox" class="stmt-pick" data-m="${esc(k)}" checked>
             <b>${miLong(idx)}</b></label>
           <span class="num">${fmt(g.total)}</span>
           <span class="stmt-dim">${g.count} transaction${g.count===1?"":"s"}</span>
-          ${replacing?`<span class="chip clay">replaces a saved month</span>`:""}
+          ${chip}
         </div>
         <div class="stmt-cats">${cats.map(([c,v])=>`<span class="stmt-cat"><b>${esc(c)}</b> ${fmt(v)}</span>`).join("")}</div>
         <details class="stmt-lines" open><summary>${g.lines.length} transaction${g.lines.length===1?"":"s"} — editable until approved</summary>
@@ -3049,7 +3161,7 @@ function renderStmtReview(){
     <div class="stmt-actions">
       <button class="btn primary" id="stmt-save">Save the ticked months</button>
       <button class="btn" id="stmt-discard">Discard</button>
-      <span class="stmt-dim">Saves the month, the count and the category totals — nothing else.</span>
+      <span class="stmt-dim">Saves the month, the card, the count and the category totals.</span>
     </div>
   </div>`;
 
@@ -3067,31 +3179,161 @@ function renderStmtReview(){
   $("#stmt-save").onclick=async()=>{
     const picked=$$(".stmt-pick",host).filter(c=>c.checked).map(c=>c.dataset.m);
     if(!picked.length){setStmtStatus("Tick at least one month to save.","clay"); return;}
-    const existing=(S.imports&&S.imports[ACTIVE])||{};
-    const toSave=picked.filter(k=>existing[k]?.statementId!==p.statementId);
-    if(!toSave.length){setStmtStatus("This statement was already saved. Nothing was added twice.","grey"); return;}
+    if(alreadyFromFolder(ACTIVE,picked,null)) return;
     recalc();
     const rules=[];
-    toSave.forEach(k=>p.months[k].lines.filter(l=>l.remember&&l.cat!==CAT_DEFAULT).forEach(l=>{rememberMerchant(l); rules.push(l.normalised);}));
-    const sets=toSave.map(k=>{const g=p.months[k];
-      S.imports[ACTIVE]=S.imports[ACTIVE]||{};
-      const rec={total:g.total,count:g.count,cats:g.cats,statementId:p.statementId,at:new Date().toISOString()};
-      S.imports[ACTIVE][k]=rec;                       // note: g.lines is NOT included
-      return {scope:ACTIVE,month:k,rec};});
+    picked.forEach(k=>p.months[k].lines.filter(l=>l.remember&&l.cat!==CAT_DEFAULT).forEach(l=>{rememberMerchant(l); rules.push(l.normalised);}));
+    const sets=picked.map(k=>{const g=p.months[k];
+      const part={total:Math.round(g.total*100)/100,count:g.count,cats:g.cats,statementId:g.id,at:new Date().toISOString()};
+      putPart(ACTIVE,k,part);                        // note: g.lines is NOT included
+      return {scope:ACTIVE,month:k,part};});
     queueSave({setImports:sets});
     applyImports();
     setStmtStatus("Saving securely…","grey");
     const saved=await flushSave();
     if(!saved){
-      const ruleUpdates=[...new Map(rules.map(k=>[k,(S.merchantRules||[]).find(r=>r.merchant===k)])).values()].filter(Boolean);
-      queueSave({setImports:sets,upsertMerchantRules:ruleUpdates});
-      setStmtStatus("Not confirmed on the shared dashboard yet. Keep this page open and retry when the sync chip is green.","clay");
+      setStmtStatus("Not confirmed on the shared dashboard yet. It is kept on this device and will be sent when you come back to the page.","clay");
       return;
     }
     STMT.parsed=null;
-    setStmtStatus(`Saved ${toSave.length} month${toSave.length===1?"":"s"}${toSave.length!==picked.length?"; duplicate month skipped":""}${rules.length?` and learned ${new Set(rules).size} merchant${new Set(rules).size===1?"":"s"}`:""}. The statement itself was never stored.`,"pine");
+    setStmtStatus(`Saved ${picked.length} month${picked.length===1?"":"s"}${rules.length?` and learned ${new Set(rules).size} merchant${new Set(rules).size===1?"":"s"}`:""}. The statement itself was never stored.`,"pine");
     renderMonthPick(); renderStmtPanel(true); refresh();
   };
+}
+
+/* ================= 8d. MONTHLY CALCULATOR =================
+   Replaces the old sheet: a box per category for what card statements never show.
+   A box takes a sum ("20+35"). Nothing counts until Save, which puts the boxes in /api/state (extra). */
+const CALC={month:null, added:{}, draft:{}, open:false, note:""};      // draft: typed, not saved yet
+const CALC_FIRST=mi(2026,8);                        // September 2026, the first month after the sheet
+const CALC_OUT=["Insurance","Firstfruits","Gifts","Food & Drinks","Transport","Handphone Bills","Gym Membership","Travel","Miscellaneous"];
+const CALC_IN=["Salary","Pocket Money","Other"];
+const CALC_LABEL={Firstfruits:"Tithe (Firstfruits)",Other:"Other income"};
+const monthKey=i=>miY(i)+"-"+String(miM(i)+1).padStart(2,"0");
+
+/** "20+35*2" -> 90. Digits and + - * / ( ) only; null when it is not a sum. */
+function sumOf(text){
+  if(/[\d.]\s+[\d.]/.test(text)) return null;                    // "20 35" is a slip, not 2,035
+  const t=String(text).replace(/[$,\s]/g,"").replace(/×/g,"*").replace(/÷/g,"/"); let i=0;
+  if(!t||t.length>80||!/^[0-9+\-*\/().]+$/.test(t)) return null;
+  const factor=()=>{
+    if(t[i]==="("){i++; const v=expr(); if(t[i++]!==")") throw 0; return v;}
+    if(t[i]==="-"){i++; return -factor();}
+    const m=t.slice(i).match(/^(\d+\.?\d*|\.\d+)/); if(!m) throw 0; i+=m[0].length; return +m[0];};
+  const term=()=>{let v=factor(); while(t[i]==="*"||t[i]==="/"){const o=t[i++], f=factor(); v=o==="*"?v*f:v/f;} return v;};
+  const expr=()=>{let v=term(); while(t[i]==="+"||t[i]==="-"){const o=t[i++], f=term(); v=o==="+"?v+f:v-f;} return v;};
+  try{const v=expr(); return i===t.length&&isFinite(v)&&v>=0&&v<=1e6?Math.round(v*100)/100:null;}catch(_){return null;}
+}
+/** The last amount used for a box: an earlier month here, else the sheet's August insurance. */
+function calcLast(side,cat,k){
+  const mine=S.extra.joseph||{};
+  const prev=Object.keys(mine).filter(x=>x<k&&mine[x][side]&&mine[x][side][cat]).sort().pop();
+  if(prev) return mine[prev][side][cat].a;
+  if(side==="out"&&cat==="Insurance") return M.sheetCats["2026-08"]?.rows.find(r=>r.name===cat)?.amount??null;
+  return null;
+}
+function renderCalc(){
+  const host=$("#p-calc"); if(!host||ACTIVE!=="joseph") return;
+  const now=Math.max(stmtCurrentMonth(),CALC_FIRST);
+  if(!CALC.month) CALC.month=monthKey(now);
+  const k=CALC.month, mine=S.extra.joseph||{}, cells=mine[k]||{};
+  const opts=[]; for(let i=now;i>=CALC_FIRST;i--) opts.push(i);
+  const used=side=>[...new Set(Object.values(mine).flatMap(m=>Object.keys(m[side]||{})))];
+  const list=(side,base)=>[...new Set([...base,...used(side),...(side==="out"?Object.keys(CALC.added):[]),
+    ...Object.keys(CALC.draft[k]||{}).filter(x=>x.startsWith(side+"|")).map(x=>x.slice(side.length+1))])];
+  const draft=CALC.draft[k]||{};
+  const box=(side,cat,i)=>{const v=(cells[side]||{})[cat], id=`calc-${side}-${i}`, d=draft[side+"|"+cat];
+    return `<div class="calc-f"><label for="${id}">${esc(CALC_LABEL[cat]||cat)}</label>
+      <span class="in"><input id="${id}" data-side="${side}" data-cat="${esc(cat)}" inputmode="text" autocomplete="off" aria-describedby="${id}-s"
+        class="${d===undefined&&v?"set":""}" value="${d!==undefined?esc(d):v?esc(v.x||v.a):""}"></span>
+      <div class="calc-sub" id="${id}-s">${calcSub(side,cat,d===undefined?v:calcCell(d))}</div></div>`;};
+  host.innerHTML=`<details id="calc-box" ${CALC.open?"open":""}><summary class="sec-head"><h2>What your cards don't show</h2></summary>
+    <div class="sec-head calc-top"><span class="hint">Type an amount or a sum, like 20+35, then save.</span>
+      <select id="calc-month" aria-label="Month to fill in">${opts.map(i=>`<option value="${monthKey(i)}" ${monthKey(i)===k?"selected":""}>${miLong(i)}</option>`).join("")}</select></div>
+    <div class="calc"><div><h3>Paid by cash, GIRO or transfer</h3>
+        <div class="calc-grid">${list("out",CALC_OUT).map((c,i)=>box("out",c,i)).join("")}</div>
+        <form class="calc-new" id="calc-new"><input id="calc-name" maxlength="40" placeholder="New category" aria-label="New category name">
+          <button class="btn" type="submit">Add category</button></form></div>
+      <div><h3>Came in</h3><div class="calc-grid">${list("in",CALC_IN).map((c,i)=>box("in",c,i)).join("")}</div>
+        <div class="calc-sum" id="calc-sum"></div>
+        <div class="calc-save"><button class="btn primary" type="button" id="calc-save"></button><span id="calc-note" role="status"></span></div></div></div></details>`;
+  paintCalc();
+  $("#calc-box").ontoggle=e=>{CALC.open=e.target.open;};
+  $("#calc-save").onclick=calcSave;
+  $("#calc-month").onchange=e=>{CALC.month=e.target.value; CALC.note=""; if(M.months.some(m=>m.key===CALC.month)) S.month=CALC.month;
+    renderCalc(); renderMonthPick(); refresh();};
+  $("#calc-new").onsubmit=e=>{e.preventDefault(); const n=$("#calc-name").value.trim().replace(/\s+/g," ");
+    if(!/^[A-Za-z0-9 &'()\-\/]{1,40}$/.test(n)||n==="constructor"){$("#calc-name").focus(); return;}
+    const same=list("out",CALC_OUT).find(c=>c.toLowerCase()===n.toLowerCase()||(CALC_LABEL[c]||"").toLowerCase()===n.toLowerCase());
+    if(!same) CALC.added[n]=1;
+    renderCalc(); $$("[data-cat]",host).find(i=>i.dataset.side==="out"&&i.dataset.cat===(same||n))?.focus();};
+  $$("[data-cat]",host).forEach(inp=>{
+    inp.oninput=()=>calcType(inp);
+    inp.onblur=()=>{if(inp.value.trim()&&sumOf(inp.value)==null) inp.classList.add("bad");};});
+  host.onclick=e=>{const b=e.target.closest("[data-use]"); if(!b) return;
+    const inp=b.closest(".calc-f").querySelector("input"); inp.value=b.dataset.use; calcType(inp); inp.focus();};
+}
+function calcSub(side,cat,v){
+  if(v) return v.x&&/[+\-*\/]/.test(v.x)?"= "+fmt(v.a,{cents:true}):"";
+  if(side==="in"&&cat==="Salary") return `${fmt(M.joseph.takeHome)} if left blank`;
+  const last=calcLast(side,cat,CALC.month);
+  return last!=null?`<button type="button" class="linkbtn" data-use="${last}">Use ${fmt(last,{cents:true})}</button>`:"";
+}
+/** What a box would save: {a} for an amount, {a,x} for a sum, null when it is empty or unfinished. */
+function calcCell(text){
+  const a=sumOf(text), x=String(text).replace(/[$,\s]/g,"").replace(/×/g,"*").replace(/÷/g,"/");
+  return a==null?null:/^[\d.]+$/.test(x)?{a}:{a,x};
+}
+function calcType(inp){
+  const side=inp.dataset.side, cat=inp.dataset.cat, k=CALC.month, id=side+"|"+cat, text=inp.value.trim(), c=calcCell(text);
+  const was=((((S.extra.joseph||{})[k]||{})[side])||{})[cat], d=CALC.draft[k]=CALC.draft[k]||{};
+  if(was?c&&c.a===was.a&&(c.x||"")===(was.x||""):!text) delete d[id]; else d[id]=text;
+  if(!Object.keys(d).length) delete CALC.draft[k];
+  inp.classList.remove("bad"); inp.classList.toggle("set",!(id in d)&&!!was);
+  const sub=$("#"+inp.id+"-s");
+  if(text&&!c) sub.textContent="Finish the sum"; else sub.innerHTML=calcSub(side,cat,c);
+  CALC.note=""; paintCalc();
+}
+const CALC_WAIT="Kept on this device. It will be sent when you are back online.";
+async function calcSave(){
+  const k=CALC.month, d=CALC.draft[k]; if(!d) return;
+  const bad=$$("#p-calc [data-cat]").find(i=>i.value.trim()&&!calcCell(i.value));
+  if(bad){bad.classList.add("bad"); bad.focus(); return;}
+  const set=[], unset=[];
+  Object.entries(d).forEach(([id,text])=>{
+    const n=id.indexOf("|"), it={scope:"joseph",month:k,side:id.slice(0,n),cat:id.slice(n+1)}, c=calcCell(text);
+    if(c){Object.assign(it,c); putExtra(it); set.push(it);} else {dropExtra(it); unset.push(it);}
+  });
+  delete CALC.draft[k];
+  queueSave({setExtra:set,unsetExtra:unset});
+  applyImports(); if(M.months.some(m=>m.key===k)) S.month=k;
+  CALC.note="Saving…"; renderCalc(); renderMonthPick(); refresh(); $("#calc-save").focus();
+  while(SYNC.inflight) await new Promise(r=>setTimeout(r,150));       // another save is on its way
+  const ok=await flushSave();
+  if(CALC.month!==k||CALC.draft[k]) return;
+  CALC.note=ok?"Saved":pendingEmpty(SYNC.pending)?"The dashboard did not accept this. Reload and try again.":CALC_WAIT; paintCalc();
+}
+function paintCalc(){
+  const host=$("#calc-sum"); if(!host) return;
+  const k=CALC.month, d=CALC.draft[k]||{}, saved=(S.extra.joseph||{})[k]||{}, rec=((S.imports||{}).joseph||{})[k];
+  const now={out:Object.assign({},saved.out),in:Object.assign({},saved.in)};
+  Object.entries(d).forEach(([id,text])=>{const n=id.indexOf("|"), side=now[id.slice(0,n)], cat=id.slice(n+1), c=calcCell(text); side[cat]=c||{a:0};});
+  const sum=o=>Object.values(o).reduce((t,v)=>t+v.a,0), n=Object.keys(partsOf(rec)).length;
+  const typedPay=now.in.Salary&&(d["in|Salary"]!=="")?now.in.Salary:null;
+  const cards=rec?rec.total:0, added=sum(now.out), came=sum(now.in)+(typedPay?0:M.joseph.takeHome||0), w=WED.data;
+  const row=(l,v,c)=>`<div class="drow ${c||""}"><span class="l">${l}</span><span class="v num">${v}</span></div>`;
+  if(CALC.note===CALC_WAIT&&pendingEmpty(SYNC.pending)&&!SYNC.sending) CALC.note="Saved";
+  const btn=$("#calc-save"); btn.textContent=`Save ${miLong(parseWhen(k))}`; btn.disabled=!CALC.draft[k];
+  $("#calc-note").textContent=CALC.draft[k]?"Not saved yet":CALC.note;
+  host.innerHTML=row(n?`Card statements (${n})`:"Card statements",n?fmt(cards,{cents:true}):'<span class="unk">none yet</span>')
+    +row("Added here",fmt(added,{cents:true}))
+    +row("<b>Spent</b>",`<b>${fmt(cards+added,{cents:true})}</b>`,"big")
+    +row("Came in",fmt(came,{cents:true}))
+    +row("<b>Left</b>",`<b>${fmt(came-cards-added,{cents:true})}</b>`,"big")
+    +`<div class="calc-wed">${w?`Wedding: ${fmt(w.paid)} paid, ${fmt(w.booked-w.paid)} still to pay on what is booked.
+      You have paid ${fmt(w.paidBy.Joseph||0)}. Not counted above unless it is on a card statement.
+      <a href="https://joseph-melissa-wedding-dashboard.josephneoh25.workers.dev" target="_blank" rel="noopener">Open wedding dashboard</a>`
+      :"Wedding figures are unavailable right now."}</div>`;
 }
 
 /* ================= 9. FILL IN WHAT'S MISSING ================= */
@@ -3169,7 +3411,7 @@ function renderBrief(){
   if(surplus<0) push("clay","!","The plan does not fit the income",
     `Your three goals need <b>${fmt(plan.cashPerMonth)}/month</b> in cash${plan.loanPerMonth?`, plus <b>${fmt(plan.loanPerMonth)}</b> to your mum`:""}, against <b>${fmt(pr.net)}</b> of monthly net. That is a <b>${fmt(Math.abs(surplus))}/month</b> gap. ${S.includeMelissa?"":`Melissa's ${fmt(M.proj.melissaMonthly)} take-home is not in this projection — adding it closes ${fmt(Math.min(Math.abs(surplus),M.proj.melissaMonthly||0))} of it.`}`);
   else push("pine","$","The plan fits, with room",
-    `After every goal contribution and the loan repayment you keep <b>${fmt(surplus)}/month</b>.`);
+    `After every goal contribution you keep <b>${fmt(surplus)}/month</b>.`);
 
   const soon=plan.rows.slice().sort((a,b)=>a.due-b.due)[0];
   if(soon) push("clay","▲",`${soon.g.name} is the binding constraint`,
@@ -3196,7 +3438,7 @@ function renderBrief(){
 
   const done=M.months.filter(m=>!m.partial);
   if(done.length>=3) push("grey","⌁","What the trailing spend is built on",
-    `Expenses run at <b>${fmt(pr.B.expense)}/month</b> on the last three complete months (${done.slice(-3).map(m=>MON[miM(m.idx)]+" "+fmt(m.expense,{compact:true})).join(", ")}). July carried ${fmt(M.expenseCats[0]?.amount)} of ${esc(M.expenseCats[0]?.name||"")}, so this basis is high — one clean month will move it.`);
+    `Expenses run at <b>${fmt(pr.B.expense)}/month</b> on the last three complete months (${done.slice(-3).map(m=>MON[miM(m.idx)]+" "+fmt(m.expense,{compact:true})).join(", ")}). ${(c=>c?`The largest line in ${MONFULL[miM(done[done.length-1].idx)]} was ${esc(c.name)}, ${fmt(c.amount)}.`:"")(M.catsByMonth[done[done.length-1].key]?.rows[0])}`);
 
   (M.raw.decisions||[]).forEach(x=>push("pine","→",esc(x.name),esc(x.detail)));
 
@@ -3271,7 +3513,8 @@ function renderGoalEditors(){
       </div>
       <div class="gm">Due <b>${miLong(r.due)}</b> · ${r.months} months →
         <b>${fmt(r.perMonth)}/mo</b>${r.usesCPF&&!r.cpfUnknown?` (cash ${fmt(r.cashPerMonth)}/mo)`:""}
-        ${S.goalAmt[r.g.key]!=null?`<br><span style="color:var(--pine-deep)">edited from ${fmt(r.g.amount)}</span>`:""}</div>
+        ${S.goalAmt[r.g.key]!=null?`<br><span style="color:var(--pine-deep)">edited from ${fmt(goalStated(r.g))}</span>`:""}
+        ${r.g.key==="wedding"&&WED.data&&S.goalAmt.wedding==null?`<br>${fmt(WED.data.budget)} budget less ${fmt(WED.data.paid)} paid, from the wedding dashboard`:""}</div>
     </div>`).join("")
     +`<div class="ge" style="background:var(--paper);border-style:dashed">
       <div class="gh"><span class="gn">Emergency fund</span><span class="src-tag src-cash">CASH</span></div>
@@ -3393,14 +3636,14 @@ function renderFAQ(){
       <div class="card pad">
         <h2 class="faq-q">Where the data comes from</h2>
         <div class="faq-a">
-          One source only — the Google Sheet <b>My Income &amp; Expenses</b>, and within it only two tabs:
+          Two sources, from September 2026:
           <ul>
-            <li><b>Annual Overview</b> — monthly income, expenses and cash flow.</li>
-            <li><b>Monthly Overview</b> — the category split for whichever month the sheet is set to.</li>
+            <li><b>Card statements</b> — read in your browser; only monthly category totals are saved.</li>
+            <li><b>What your cards don't show</b> — insurance, tithe, transfers and cash, typed on the Joseph tab.</li>
           </ul>
-          <b>January 2026 onwards.</b> Nothing earlier is carried. The Monthly Budget tab is no longer read
-          and never will be again.
-          <br><br>Everything else — salary, CPF, goal amounts and dates, the school loan — is a figure Joseph
+          <b>January to August 2026</b> is closed history from the old Google Sheet. Wedding figures come
+          from the wedding dashboard.
+          <br><br>Everything else — salary, CPF, goal amounts and dates — is a figure Joseph
           confirmed directly, recorded in <code>data/finance.json</code> with the date it was confirmed.
           If a number isn't in one of those two places, the Intern shows it as unknown rather than guessing.</div>
       </div>
@@ -3424,11 +3667,8 @@ function renderFAQ(){
         <h2 class="faq-q">The monthly routine</h2>
         <div class="faq-a">
           <ul>
-            <li><b>Joseph logs</b> income and expenses in the sheet as they happen. From Aug 2026 the salary is
-                assumed — only income <i>beyond</i> the ${fmt(M.joseph.takeHome)} take-home needs entering.</li>
-            <li><b>On the 25th</b>, the figures are pulled from the two overview tabs into
-                <code>data/finance.json</code>. That file is the only thing that changes month to month.</li>
-            <li><b>Push, and it's live</b> in about forty seconds.</li>
+            <li><b>Upload each card's statement</b> once a month. Every card adds to the month.</li>
+            <li><b>Fill in what the cards don't show.</b> Salary is taken as ${fmt(M.joseph.takeHome)} unless a different amount is typed.</li>
             <li><b>The brief regenerates</b> from the new figures — the schedule, the shortfall and the
                 binding constraint all recompute.</li>
           </ul></div>
@@ -3442,8 +3682,6 @@ function renderFAQ(){
             <li><b>BTO</b> ${fmt(goalAmount(M.goals.find(g=>g.key==="bto")||{}))} by ${miLong(parseWhen("2028-03"))} — hard deadline, CPF first then cash.</li>
             <li><b>Wedding</b> ${fmt(goalAmount(M.goals.find(g=>g.key==="wedding")||{}))} by ${miLong(parseWhen("2027-06"))} — cash only.</li>
             <li><b>Renovation</b> ${fmt(goalAmount(M.goals.find(g=>g.key==="renovation")||{}))} by ${miLong(parseWhen("2028-06"))} — cash only.</li>
-            <li><b>School loan</b> ${fmt(M.liabilities.find(l=>l.repayIdx!=null)?.outstanding)} to Joseph's mum,
-                ${fmt(1000)}/month from Sep 2026 — a liability, not a goal.</li>
             <li><b>Emergency fund</b> ${fmt(M.ef?.amount)} in cash — not a goal, a floor that is always there.</li>
           </ul>
           Change an amount on the Combined tab or drag a date on the cash map and the whole schedule re-derives.</div>
@@ -3477,7 +3715,7 @@ function renderFAQ(){
             <li><b>Overwrite what you typed.</b> Balances entered on this page stay in your browser
                 until you deliberately export them.</li>
           </ul>
-          It also cannot see your bank. Everything it knows, one of you typed into the sheet.</div>
+          It also cannot see your bank. Everything it knows came from a statement you read in here or a box you typed.</div>
       </div>
     </div>`;
 }
@@ -3485,6 +3723,7 @@ function renderFAQ(){
 /* ================= 13. WIRING ================= */
 /* Only the mounted tab's panels exist, so every step is guarded on its host. */
 function refreshExceptFill(){
+  if($("#calc-sum")) paintCalc();
   if($("#stmt-clear")) paintStmtClear();     // count follows another device's changes too
   if($("#kpis")){
     renderKPIs(); drawChart(); renderScenarioBar();
@@ -3505,6 +3744,7 @@ async function boot(dJoseph,dMelissa){
   M=SCOPES.joseph.model;
   renderShell();
   await loadState();               // server is authoritative; falls back to this device
+  await loadWedding();
   applyImports();
   mountPerson("joseph");
   addEventListener("resize",drawTicks);

@@ -9,3 +9,9 @@ compatibility_date = "2026-07-27"
 [[kv_namespaces]]
 binding = "FINANCE_STATE"
 id = "bb81418e7e044e5eae2d99dd91670cc8"
+
+# Read-only use: functions/api/wedding.js reads the wedding dashboard's totals.
+[[d1_databases]]
+binding = "WEDDING_DB"
+database_name = "steven-execution"
+database_id = "4f508d7e-afa5-41b4-9bdf-7bbb876f7247"
