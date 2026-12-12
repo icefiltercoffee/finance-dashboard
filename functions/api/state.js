@@ -55,6 +55,7 @@ function sanitiseMerchantRule(rule) {
     .map(k => k.trim().toUpperCase()).slice(0, 8) : [];
   const correctionCount = Math.max(1, Math.min(9999, Math.round(Number(rule.correctionCount) || 1)));
   return { merchant: merchant.toUpperCase(), keywords, category, correctionCount,
+    ...(SCOPE_RE.test(rule.scope || "") ? { scope: rule.scope } : {}),       // whose tab taught it
     lastCorrectedAt: typeof rule.lastCorrectedAt === "string" && rule.lastCorrectedAt.length <= 32
       ? rule.lastCorrectedAt : new Date().toISOString() };
 }
@@ -201,7 +202,7 @@ export async function onRequest(context) {
     for (const raw of (Array.isArray(parsed?.upsertMerchantRules) ? parsed.upsertMerchantRules : [])) {
       const rule = sanitiseMerchantRule(raw);
       if (!rule) continue;
-      const index = next.merchantRules.findIndex(x => x.merchant === rule.merchant);
+      const index = next.merchantRules.findIndex(x => x.merchant === rule.merchant && x.scope === rule.scope);
       if (index >= 0) next.merchantRules[index] = rule;
       else if (next.merchantRules.length < MAX_MERCHANT_RULES) next.merchantRules.push(rule);
     }

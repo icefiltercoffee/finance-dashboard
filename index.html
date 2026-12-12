@@ -320,9 +320,18 @@
   .stmt-lines-in>div:last-child{border-bottom:0;}
   .stmt-lines-in>div>span:first-child{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .stmt-lines-in select{font:inherit; font-size:11px; max-width:145px; border:1px solid var(--line); border-radius:6px; background:var(--paper); padding:3px;}
+  @media (max-width:640px){                      /* a purchase on a phone: shop and amount, then why, then its category */
+    .stmt-lines-in{max-height:430px;}
+    .stmt-lines-in>.stmt-line{grid-template-columns:minmax(0,1fr) auto; gap:5px 11px; padding:9px 10px; align-items:center;}
+    .stmt-lines-in>.stmt-line[hidden]{display:none;}
+    .stmt-lines-in>.stmt-line>span:first-child{white-space:normal; overflow-wrap:anywhere;}
+    .stmt-line>.num{grid-area:1/2; justify-self:end;} .stmt-line>.stmt-learning{grid-area:2/1/3/3;}
+    .stmt-line>select{grid-area:3/1; justify-self:start;} .stmt-line>label{grid-area:3/2;}
+  }
   .stmt-tools{display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:10px 0;}
   .stmt-tools input{font:inherit; font-size:12px; padding:7px 9px; border:1px solid var(--line); border-radius:8px; background:var(--paper);}
   .stmt-learning{color:var(--pine-deep); font-size:10.5px; white-space:nowrap;}
+  .stmt-learning.ask{color:var(--clay-deep);}
   .stmt-actions{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:12px;}
   .stmt-saved{margin-top:14px; border-top:1px solid var(--line); padding-top:13px;}
   .stmt-saved-row{display:flex; align-items:center; gap:11px; flex-wrap:wrap; font-size:12px;
@@ -814,7 +823,7 @@ function mergePatch(p,patch){
   (patch.unsetExtra||[]).forEach(it=>{
     p.setExtra=p.setExtra.filter(s=>!sameBox(s,it)); p.unsetExtra=p.unsetExtra.filter(u=>!sameBox(u,it)).concat([it]);});
   (patch.upsertMerchantRules||[]).forEach(rule=>{
-    p.upsertMerchantRules=p.upsertMerchantRules.filter(x=>x.merchant!==rule.merchant).concat([rule]);});
+    p.upsertMerchantRules=p.upsertMerchantRules.filter(x=>x.merchant!==rule.merchant||x.scope!==rule.scope).concat([rule]);});
   return p;
 }
 
@@ -1816,7 +1825,7 @@ const MIG_CATEGORY={"Food & Drinks":"dining", "Groceries":"groceries", "Travel":
   "Handphone Bills":"telco", "Gym Membership":"fitness", "Firstfruits":"charity"};
 function milesMigrationPlan(){
   const moved=new Map(), skipped=[];
-  (S.merchantRules||[]).forEach(r=>{
+  (S.merchantRules||[]).filter(r=>r.scope!=="melissa").forEach(r=>{
     const phrase=MilesEngine.merchantPhrase(r.merchant);
     let category=MIG_CATEGORY[r.category]||null, reason=null;
     const read=MilesEngine.classifyMerchant(r.merchant).category;
@@ -1832,7 +1841,7 @@ function milesMigrationPlan(){
 }
 function renderMilesMigration(open){
   const host=$("#mp-migrate"); if(!host) return;
-  const old=(S.merchantRules||[]).length;
+  const old=(S.merchantRules||[]).filter(r=>r.scope!=="melissa").length;
   const done=MILES.rules&&MILES.rules.migration;
   if(!old||!milesReady()){host.innerHTML=""; return;}
   if(done){
@@ -2714,7 +2723,7 @@ const CAT_RULES=[
   ["Firstfruits",    /(church|tithe|offering|firstfruit|\bcru\b)/i],
   ["Shopping",       /(shopee|lazada|amazon|taobao|uniqlo|zara|h ?& ?m|cotton ?on|decathlon|ikea|courts|harvey ?norman|challenger|apple\.com|apple ?store|love ?bonito|sephora|watsons|guardian|\bmuji\b|daiso|popular|best ?denki)/i]
 ];
-const CATEGORIES=CAT_RULES.map(x=>x[0]).concat(["Wedding"]);
+const CATEGORIES=CAT_RULES.map(x=>x[0]).concat(["Online subscriptions","Wedding","Miscellaneous","Not counted"]);
 const CAT_DEFAULT="Needs Review";
 function normaliseMerchant(value){
   return String(value||"").toUpperCase().replace(/\bGRAB\s*\*?\s*FOOD\b/g,"GRABFOOD")
@@ -2733,10 +2742,10 @@ function categorise(merchant){
   return {category:CAT_DEFAULT, source:"review", normalised};
 }
 function rememberMerchant(line){
-  const old=(S.merchantRules||[]).find(r=>r.merchant===line.normalised);
+  const old=(S.merchantRules||[]).find(r=>r.merchant===line.normalised&&r.scope===ACTIVE);
   const rule={merchant:line.normalised,keywords:merchantKeywords(line.normalised),category:line.cat,
-    correctionCount:(old?.correctionCount||0)+1,lastCorrectedAt:new Date().toISOString()};
-  S.merchantRules=(S.merchantRules||[]).filter(r=>r.merchant!==rule.merchant).concat([rule]);
+    correctionCount:(old?.correctionCount||0)+1,scope:ACTIVE,lastCorrectedAt:new Date().toISOString()};
+  S.merchantRules=(S.merchantRules||[]).filter(r=>r.merchant!==rule.merchant||r.scope!==rule.scope).concat([rule]);
   queueSave({upsertMerchantRules:[rule]});
 }
 
@@ -2771,21 +2780,51 @@ function pdfPageLines(items){
     .filter(Boolean);
 }
 
-async function stmtText(file,password){
-  if(/\.pdf$/i.test(file.name)){
-    const pdfjs=await import(PDFJS_URL);
-    pdfjs.GlobalWorkerOptions.workerSrc=PDFJS_WORKER;
-    const doc=await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),
-                                       password:password||undefined}).promise;
-    const pages=[];
-    for(let p=1;p<=doc.numPages;p++){
-      const page=await doc.getPage(p);
-      pages.push(pdfPageLines((await page.getTextContent()).items).join("\n"));
-    }
-    try{doc.destroy();}catch(_){}
-    return pages.join("\n");
+async function stmtPages(file,password){
+  const pdfjs=await import(PDFJS_URL);
+  pdfjs.GlobalWorkerOptions.workerSrc=PDFJS_WORKER;
+  const doc=await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),
+                                     password:password||undefined}).promise;
+  const pages=[];
+  for(let p=1;p<=doc.numPages;p++) pages.push((await (await doc.getPage(p)).getTextContent()).items);
+  try{doc.destroy();}catch(_){}
+  return pages;
+}
+
+/* ---- Melissa's statements: the statement-upload skill's own reader and shop list, run in this browser ----
+   assets/statement-reader.js and assets/shops.json come from ~/Steven/.claude/skills/statement-upload. */
+const stmtKit=()=>Promise.all([import("./assets/statement-reader.js"),
+  fetch("assets/shops.json").then(r=>{if(!r.ok) throw new Error("The shop list did not load. Please try again."); return r.json();})]);
+/** One purchase on Melissa's tab. The name is cleaned of card, ID and reference numbers first; people are never remembered. */
+function herLine(R,shops,who,name,amount,day,away){
+  const key=name.slice(0,60).trim()+(away>1?" (OVERSEAS)":""), noName=R.UNKEPT.test(name);
+  const taught=!noName&&(S.merchantRules||[]).find(r=>r.scope===who&&r.merchant===key);
+  const [cat,sure]=taught?[taught.category,"known"]:R.sortShop(name,shops,away);
+  return {merchant:name,amount,cat,day,normalised:key,noName,source:sure==="known"?"shop":sure==="guess"?"guess":"review",remember:sure!=="known"&&!noName};
+}
+async function readBankStatement(pages,who){
+  if(!pages.some(p=>p.some(i=>i.str&&i.str.trim())))
+    throw new Error("This statement is a picture, so this page cannot read it. Nothing was counted.");
+  const [R,shops]=await stmtKit();
+  const got=R.read(pages);
+  if(!got) return null;                                    // not a bank it knows
+  const age=(Date.now()-Date.UTC(got.when[0],got.when[1]-1,got.when[2]))/864e5;
+  if(!(age>=-2&&age<=400)) throw new Error("The statement's date does not look right. Nothing was counted.");
+  const months={};
+  for(const sec of got.sections) for(const b of sec.buys){
+    const key=b.date[0]+"-"+String(b.date[1]).padStart(2,"0"), k=key+"|"+sec.card;
+    const g=months[k]||(months[k]={card:sec.card,id:await R.statementId(who,sec.card,got.when,key),lines:[]});
+    g.lines.push(herLine(R,shops,who,b.shop,b.cents/100,b.date[2],b.abroad));
   }
-  return file.text();
+  Object.values(months).forEach(g=>{ sumMonth(g);
+    g.lines.sort((a,b)=>(a.source==="shop")-(b.source==="shop")||b.amount-a.amount);});     // what needs a look comes first
+  return {months,count:got.sections.reduce((n,x)=>n+x.buys.length,0)};
+}
+/** A month's total, count and categories, from its lines. Bank charges marked "Not counted" stay out. */
+function sumMonth(g){
+  const r=n=>Math.round(n*100)/100, on=g.lines.filter(l=>l.cat!=="Not counted");
+  g.total=r(on.reduce((a,l)=>a+l.amount,0)); g.count=on.length; g.cats={};
+  on.forEach(l=>{g.cats[l.cat]=r((g.cats[l.cat]||0)+l.amount);});
 }
 
 /* ---- structured CSV first; banks that export it give clean columns ---- */
@@ -2925,13 +2964,24 @@ async function statementFingerprint(rows){
 
 async function runStatement(){
   const input=$("#stmt-file"), status=$("#stmt-status");
-  const file=input&&input.files&&input.files[0];
+  const file=input&&input.files&&input.files[0], who=ACTIVE;      // the tab it was started on
   if(!file){setStmtStatus("Choose a CSV, TXT or text-based PDF statement first.","clay"); return;}
   if(STMT.busy) return;
   STMT.busy=true; setStmtStatus("Reading in this browser…","grey");
   const pw=($("#stmt-pw")&&$("#stmt-pw").value)||"";
   try{
-    const text=await stmtText(file,pw);
+    const pages=/\.pdf$/i.test(file.name)?await stmtPages(file,pw):null;
+    const bank=pages&&who==="melissa"?await readBankStatement(pages,who):null;
+    if(bank){
+      STMT.parsed={months:bank.months,count:bank.count,dropped:0,scope:who,bank:true};
+      STMT.needsPassword=false;
+      const ask=Object.values(bank.months).flatMap(g=>g.lines).filter(l=>l.source!=="shop").length;
+      setStmtStatus(`Read ${bank.count} purchase${bank.count===1?"":"s"}. They add up to the bank's total. `
+        +(ask?`<b>Please check the ${ask===1?"one":ask} marked below</b>, then save.`:"Every shop is known. Save when it looks right."),"pine");
+      renderStmtReview();
+      return;
+    }
+    const text=pages?pages.map(p=>pdfPageLines(p).join("\n")).join("\n"):await file.text();
     let rows=/\.csv$/i.test(file.name)?parseCSV(text):null;
     let how=rows?"CSV columns":"line matching";
     if(!rows){rows=parseLines(text); how="line matching";}
@@ -2948,18 +2998,23 @@ async function runStatement(){
       inferYears(rows,text);
     }
     let months;
-    if(ACTIVE==="joseph"){            // Miles Pilot's engine classifies Joseph's lines (7b-J)
+    if(who==="joseph"){            // Miles Pilot's engine classifies Joseph's lines (7b-J)
       await milesLoad();
       STMT.rows=rows; STMT.lineState={}; STMT.unpicked={}; STMT.filter=""; STMT.onlyReview=false;
       months=milesGroup(rows);
-    }else months=groupByMonth(rows);
+    }else{
+      months=groupByMonth(rows);
+      const [R,shops]=await stmtKit();
+      Object.values(months).forEach(g=>{g.lines=g.lines.map(l=>herLine(R,shops,who,R.shop(l.merchant),l.amount,l.day,R.abroad(l.merchant))); sumMonth(g);});
+    }
     for(const k of Object.keys(months)) months[k].id=await statementFingerprint(   // per month, so re-reading with another period still matches
       rows.filter(r=>r.when.y+"-"+String(r.when.m+1).padStart(2,"0")===k));
-    STMT.parsed={months,how,count:rows.length,period,dropped,scope:ACTIVE};
+    STMT.parsed={months,how,count:rows.length,period,dropped,scope:who};
     STMT.needsPassword=false;
     setStmtStatus(`Read ${rows.length} purchase${rows.length===1?"":"s"} via ${how}`
       +(period?` and dated into ${esc(period)}`:"")+`. The file has been closed.`
-      +(dropped?` <b>${dropped}</b> row${dropped===1?" was":"s were"} outside that period and left out.`:""),"pine");
+      +(dropped?` <b>${dropped}</b> row${dropped===1?" was":"s were"} outside that period and left out.`:"")
+      +(pages&&ACTIVE==="melissa"?" This bank is new here, so the total could not be checked against the bank's. Please compare it with your statement before saving.":""),pages&&ACTIVE==="melissa"?"clay":"pine");
     renderStmtReview();
   }catch(e){
     const msg=String(e&&e.message||e);
@@ -2971,6 +3026,8 @@ async function runStatement(){
       setStmtStatus("No purchase rows could be read. Export a CSV from your bank, or use a PDF with selectable text (a scan or photo won't work).","clay");
     } else if(msg==="none-in-period"){
       setStmtStatus("Rows were read, but none of them fall in the period you picked. Choose the period this statement actually covers.","clay");
+    } else if(/Nothing was counted|did not load/.test(msg)){
+      setStmtStatus(esc(msg),"clay");
     } else {
       setStmtStatus("Could not read that file: "+esc(msg),"clay");
     }
@@ -3065,15 +3122,15 @@ function renderStmtPanel(open){
       a transaction count and the category totals. Merchant names are not saved here; the only exception
       is a merchant phrase you choose to teach (saved to your private Miles Pilot profile and suggested as a
       shared rule). A merchant the engine does not know goes to Needs Review: sort it once and it is learned.`:`
-      Pick a credit-card statement and the page reads it here, sorts the purchases into categories and
-      totals them by month. <b>The file is never uploaded, stored or sent anywhere</b> — it is read in
-      this tab and the copy is dropped as soon as it has been parsed. Only the figures you choose to
-      save leave this page: a month, a transaction count and the category totals. Merchant names stay
-      on this screen and are never saved.`}
-      <br>CSV, TXT, or a PDF with selectable text. A scanned or photographed statement cannot be read.
+      Choose your card statement and press Read. Check anything marked, then Save.
+      <b>The file stays on this device.</b> No AI reads it, and nobody else sees it. Only the month, the card, the number
+      of purchases and the category totals are saved, plus the name and category of any shop you tick Remember for.
+      <br>UOB, Citi, Trust and MariBank PDFs are checked against the bank's own total.
+      For any other bank, set the period to the two months the statement covers.`}
+      ${ACTIVE==="joseph"?`<br>CSV, TXT, or a PDF with selectable text. A scanned or photographed statement cannot be read.
       <br><b>Set the period to the two months the statement covers.</b> Statements print dates without a
       year, so this is what fixes each purchase to the right month — each row lands in whichever of the
-      two months its own date names.
+      two months its own date names.`:""}
     </div>
     <div class="stmt-row">
       <label class="filebtn" for="stmt-file">Choose file</label>
@@ -3124,6 +3181,8 @@ function renderStmtPanel(open){
   renderStmtReview();
 }
 
+const monthOf=k=>k.split("|")[0];                // "2026-11" or "2026-11|mari"
+const catChips=g=>Object.entries(g.cats).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<span class="stmt-cat"><b>${esc(c)}</b> ${fmt(v)}</span>`).join("");
 function renderStmtReview(){
   if(ACTIVE==="joseph") return renderMilesReview();         // Miles Pilot's engine — section 7b-J
   const host=$("#stmt-review"); if(!host) return;
@@ -3142,23 +3201,24 @@ function renderStmtReview(){
     <div class="stmt-tools"><input id="stmt-search" placeholder="Filter merchant">
       <select id="stmt-bulk-cat"><option value="">Bulk change category…</option>${CATEGORIES.concat([CAT_DEFAULT]).map(c=>`<option>${esc(c)}</option>`).join("")}</select>
       <button class="btn" id="stmt-bulk-apply">Apply to filtered</button></div>
-    ${keys.map(k=>{const g=p.months[k], cats=Object.entries(g.cats).sort((a,b)=>b[1]-a[1]);
-      const idx=parseWhen(k), old=partsOf(existing[k]), chip=partChip(old,g.id);
+    ${keys.map(k=>{const g=p.months[k];
+      const idx=parseWhen(monthOf(k)), old=partsOf(existing[monthOf(k)]), chip=partChip(old,g.id);
       return `<div class="stmt-month">
         <div class="stmt-month-h">
           <label><input type="checkbox" class="stmt-pick" data-m="${esc(k)}" checked>
             <b>${miLong(idx)}</b></label>
-          <span class="num">${fmt(g.total)}</span>
+          ${g.card?`<span class="stmt-dim">${esc(cardName(g.card))}</span>`:""}
+          <span class="num" data-total="${esc(k)}">${fmt(g.total)}</span>
           <span class="stmt-dim">${g.count} transaction${g.count===1?"":"s"}</span>
           ${chip}
         </div>
-        <div class="stmt-cats">${cats.map(([c,v])=>`<span class="stmt-cat"><b>${esc(c)}</b> ${fmt(v)}</span>`).join("")}</div>
+        <div class="stmt-cats" data-cats="${esc(k)}">${catChips(g)}</div>
         <details class="stmt-lines" open><summary>${g.lines.length} transaction${g.lines.length===1?"":"s"} — editable until approved</summary>
           <div class="stmt-lines-in">${g.lines.map((l,i)=>
             `<div class="stmt-line" data-month="${esc(k)}" data-line="${i}"><span>${esc(l.merchant)}</span>
               <select data-cat>${CATEGORIES.concat([CAT_DEFAULT]).map(c=>`<option ${c===l.cat?"selected":""}>${esc(c)}</option>`).join("")}</select>
-              <span class="stmt-learning">${l.source==="learned"?`Learned from ${l.count} previous correction${l.count===1?"":"s"}`:l.source==="review"?"Needs Review":"Merchant rule"}</span>
-              <label class="stmt-dim"><input type="checkbox" data-remember ${l.source==="review"?"checked":""}> Remember</label><span class="num">${fmt(l.amount,{cents:true})}</span></div>`).join("")}</div>
+              <span class="stmt-learning${l.source!=="shop"?" ask":""}">${l.source==="learned"?`Learned from ${l.count} previous correction${l.count===1?"":"s"}`:l.source==="review"?(l.noName!==undefined?"New shop: please choose":"Needs Review"):l.source==="guess"?"A guess: please check":"Merchant rule"}</span>
+              <label class="stmt-dim">${l.noName?"":`<input type="checkbox" data-remember ${l.remember?"checked":""}> Remember`}</label><span class="num">${fmt(l.amount,{cents:true})}</span></div>`).join("")}</div>
           <div class="stmt-dim" style="margin-top:8px">These lines exist only in this browser until approval; only approved monthly totals and opted-in merchant rules are saved.</div>
         </details>
       </div>`;}).join("")}
@@ -3169,11 +3229,13 @@ function renderStmtReview(){
     </div>
   </div>`;
 
-  const recalc=()=>Object.values(p.months).forEach(g=>{g.cats={}; g.total=0; g.lines.forEach(l=>{g.total+=l.amount; g.cats[l.cat]=(g.cats[l.cat]||0)+l.amount;});});
+  const recalc=()=>Object.entries(p.months).forEach(([k,g])=>{ sumMonth(g);
+    const t=$$("[data-total]",host).find(x=>x.dataset.total===k), c=$$("[data-cats]",host).find(x=>x.dataset.cats===k);
+    if(t) t.textContent=fmt(g.total); if(c) c.innerHTML=catChips(g);});
   $$(".stmt-line",host).forEach(row=>{
     const line=p.months[row.dataset.month].lines[+row.dataset.line];
     $("[data-cat]",row).onchange=e=>{line.cat=e.target.value; line.source="human"; recalc();};
-    $("[data-remember]",row).onchange=e=>{line.remember=e.target.checked;};
+    const keep=$("[data-remember]",row); if(keep) keep.onchange=e=>{line.remember=e.target.checked;};
   });
   $("#stmt-search").oninput=e=>{const q=e.target.value.trim().toUpperCase(); $$(".stmt-line",host).forEach(row=>{
     const line=p.months[row.dataset.month].lines[+row.dataset.line]; row.hidden=!!q&&!line.merchant.toUpperCase().includes(q);});};
@@ -3181,16 +3243,22 @@ function renderStmtReview(){
     $$(".stmt-line",host).filter(row=>!row.hidden).forEach(row=>{const line=p.months[row.dataset.month].lines[+row.dataset.line]; line.cat=cat; line.source="human"; $("[data-cat]",row).value=cat;}); recalc();};
   $("#stmt-discard").onclick=()=>{STMT.parsed=null; setStmtStatus("Discarded. Nothing was saved.","grey"); renderStmtReview();};
   $("#stmt-save").onclick=async()=>{
-    const picked=$$(".stmt-pick",host).filter(c=>c.checked).map(c=>c.dataset.m);
+    const picked=$$(".stmt-pick",host).filter(c=>c.checked).map(c=>c.dataset.m).filter(k=>p.months[k].lines.some(l=>l.cat!=="Not counted"));
     if(!picked.length){setStmtStatus("Tick at least one month to save.","clay"); return;}
-    if(alreadyFromFolder(ACTIVE,picked,null)) return;
+    const unsorted=ACTIVE==="melissa"?picked.flatMap(k=>p.months[k].lines).filter(l=>l.cat===CAT_DEFAULT).length:0;
+    if(unsorted){setStmtStatus(`Choose a category for the ${unsorted===1?"shop":unsorted+" purchases"} still marked Needs Review, then save.`,"clay"); return;}
+    // A known bank's statement carries the skill's own id, so it replaces itself. One saved without its card cannot, so ask.
+    if(p.bank){
+      const twice=[...new Set(picked.filter(k=>Object.values(partsOf(existing[monthOf(k)])).some(x=>!x.card)).map(k=>miLong(parseWhen(monthOf(k)))))];
+      if(twice.length&&!confirm(`${twice.join(" and ")} already ${twice.length===1?"has":"have"} a statement saved without its card. If this is the same statement, it would count twice.\n\nAdd it anyway?`)) return;
+    }else if(alreadyFromFolder(ACTIVE,picked,null)) return;
     recalc();
     const rules=[];
     picked.forEach(k=>p.months[k].lines.filter(l=>l.remember&&l.cat!==CAT_DEFAULT).forEach(l=>{rememberMerchant(l); rules.push(l.normalised);}));
     const sets=picked.map(k=>{const g=p.months[k];
-      const part={total:Math.round(g.total*100)/100,count:g.count,cats:g.cats,statementId:g.id,at:new Date().toISOString()};
-      putPart(ACTIVE,k,part);                        // note: g.lines is NOT included
-      return {scope:ACTIVE,month:k,part};});
+      const part={total:Math.round(g.total*100)/100,count:g.count,cats:g.cats,...(g.card?{card:g.card}:{}),statementId:g.id,at:new Date().toISOString()};
+      putPart(ACTIVE,monthOf(k),part);               // note: g.lines is NOT included
+      return {scope:ACTIVE,month:monthOf(k),part};});
     queueSave({setImports:sets});
     applyImports();
     setStmtStatus("Saving securely…","grey");
