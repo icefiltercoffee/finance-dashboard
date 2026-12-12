@@ -453,8 +453,12 @@
     .const-wrap{grid-template-columns:1fr;}
     .controlrow{grid-template-columns:1fr;} .kpis{grid-template-columns:repeat(2,1fr);}
   }
-  .row-three>.card{min-width:0;}
-  @media (max-width:620px){ .donut-row{grid-template-columns:1fr !important; justify-items:center;} .kpis{grid-template-columns:1fr;} .faq-hero{padding:26px 22px;} .faq-hero h1{font-size:28px;} }
+  .row-three>.card,.stack>.card{min-width:0;}
+  .donut-row{display:grid; grid-template-columns:minmax(0,128px) minmax(0,1fr); gap:10px; align-items:center;}
+  .donut-row svg{width:100%;}
+  #p-ledger td:last-child,#p-ledger code{overflow-wrap:anywhere;}
+  @media (max-width:620px){ .donut-row{grid-template-columns:1fr; justify-items:center;} .donut-row svg{width:190px;}
+    table{font-size:11.5px;} th,td{padding:7px 4px;} th:first-child,td:first-child{padding-left:0;} .kpis{grid-template-columns:1fr;} .faq-hero{padding:26px 22px;} .faq-hero h1{font-size:28px;} }
   @media (prefers-reduced-motion:reduce){*{animation:none!important; transition:none!important;}}
 </style>
 </head>
@@ -1478,9 +1482,9 @@ function donut(items,total,centerLabel,centerSub){
       <i style="width:9px;height:9px;border-radius:3px;background:${catColor(it.name)};flex:none"></i>
       <span style="flex:1;color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(it.name)}</span>
       <b class="num" style="font-weight:600">${fmt(it.value,{compact:true})}</b>
-      <span style="color:var(--ink-faint);width:38px;text-align:right">${total>0?(it.value/total*100).toFixed(0):0}%</span></div>`).join("");
-  return `<div class="donut-row" style="display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:center">
-    <svg class="viz" style="width:190px" viewBox="0 0 ${W} ${H}">${segs}
+      <span style="color:var(--ink-faint);width:32px;text-align:right">${total>0?(it.value/total*100).toFixed(0):0}%</span></div>`).join("");
+  return `<div class="donut-row">
+    <svg class="viz" viewBox="0 0 ${W} ${H}">${segs}
       <text x="${cx}" y="${cy-2}" text-anchor="middle" style="font-family:var(--serif);font-size:17px;fill:var(--ink)">${centerLabel}</text>
       <text x="${cx}" y="${cy+14}" text-anchor="middle" class="ax">${esc(centerSub)}</text></svg>
     <div>${legend}</div></div>`;
@@ -3613,7 +3617,7 @@ function renderFAQ(){
   $("#view-faq").innerHTML=`
     <div class="faq-hero">
       <h1>What the Finance Intern actually does</h1>
-      <p>It is a reporting and decision layer, not a bank. It reads one spreadsheet, keeps one honest picture of
+      <p>It is a reporting and decision layer, not a bank. It reads card statements and what you enter, and keeps one honest picture of
       where the money is going, and tells Joseph and Melissa what decision is in front of them this month. It has
       no access to any account, moves no money, and never invents one of <i>their</i> figures — a balance, a goal,
       a date. Its one AI-backed feature (below) can still draw on general knowledge to answer a question, but it
