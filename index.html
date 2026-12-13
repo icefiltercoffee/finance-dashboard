@@ -331,7 +331,7 @@
   .stmt-tools{display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:10px 0;}
   .stmt-tools input{font:inherit; font-size:12px; padding:7px 9px; border:1px solid var(--line); border-radius:8px; background:var(--paper);}
   .stmt-learning{color:var(--pine-deep); font-size:10.5px; white-space:nowrap;}
-  .stmt-learning.ask{color:var(--clay-deep);}
+  .stmt-learning.ask{color:var(--clay-deep); white-space:normal;}
   .stmt-actions{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:12px;}
   .stmt-saved{margin-top:14px; border-top:1px solid var(--line); padding-top:13px;}
   .stmt-saved-row{display:flex; align-items:center; gap:11px; flex-wrap:wrap; font-size:12px;
@@ -2797,16 +2797,82 @@ const stmtKit=()=>Promise.all([import("./assets/statement-reader.js"),
   fetch("assets/shops.json").then(r=>{if(!r.ok) throw new Error("The shop list did not load. Please try again."); return r.json();})]);
 /** One purchase on Melissa's tab. The name is cleaned of card, ID and reference numbers first; people are never remembered. */
 function herLine(R,shops,who,name,amount,day,away){
+  if(amount<0&&name!=="CASHBACK") return {merchant:name,amount,cat:CAT_DEFAULT,day,normalised:name,noName:true,source:"credit",remember:false};   // a refund or a bill payment: only she knows
   const key=name.slice(0,60).trim()+(away>1?" (OVERSEAS)":""), noName=R.UNKEPT.test(name);
   const taught=!noName&&(S.merchantRules||[]).find(r=>r.scope===who&&r.merchant===key);
   const [cat,sure]=taught?[taught.category,"known"]:R.sortShop(name,shops,away);
   return {merchant:name,amount,cat,day,normalised:key,noName,source:sure==="known"?"shop":sure==="guess"?"guess":"review",remember:sure!=="known"&&!noName};
 }
-async function readBankStatement(pages,who){
-  if(!pages.some(p=>p.some(i=>i.str&&i.str.trim())))
-    throw new Error("This statement is a picture, so this page cannot read it. Nothing was counted.");
+/* ---- picture statements: HSBC PDFs, photos and screenshots ----
+   Text recognition (Tesseract) runs on this device. The first use downloads it, about 4.5 MB; nothing is sent. */
+const OCR_URL="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.esm.min.js";
+const OCR_OPTS={workerPath:"https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js",
+  corePath:"https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/tesseract-core-simd-lstm.wasm.js",
+  langPath:"https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int"};
+const PAGE_W=595;                                  // an A4 page is 595 points wide
+/** Whitens ruled lines and solid bars, which garble the words beside them. */
+function dropRules(c,x,scale){
+  const w=c.width,h=c.height,im=x.getImageData(0,0,w,h),d=im.data,dark=new Uint8Array(w*h),kill=new Uint8Array(w*h);
+  for(let i=0;i<w*h;i++) dark[i]=d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11<185?1:0;
+  const sweep=(lanes,len,step,next,min)=>{for(let a=0;a<lanes;a++){let run=0; for(let b=0;b<=len;b++){
+    if(b<len&&dark[a*step+b*next]){run++; continue;}
+    if(run>=min) for(let k=b-run;k<b;k++) kill[a*step+k*next]=1; run=0;}}};
+  sweep(w,h,1,w,40*scale); sweep(h,w,w,1,60*scale);
+  for(let i=0;i<w*h;i++) if(kill[i]) for(const j of [i-1,i,i+1]) if(j>=0&&j<w*h) d[j*4]=d[j*4+1]=d[j*4+2]=255;
+  x.putImageData(im,0,0);
+}
+/** Draws each picture page, as white paper, `scale` dots to the point. */
+async function drawPictures(files,pw,scale,each){
+  const blank=(w,h)=>{const c=document.createElement("canvas"); c.width=Math.round(w); c.height=Math.round(h);
+    const x=c.getContext("2d"); x.fillStyle="#fff"; x.fillRect(0,0,c.width,c.height); return [c,x];};
+  if(!/\.pdf$/i.test(files[0].name)){
+    for(const [n,f] of files.entries()){
+      const b=await createImageBitmap(f), [c,x]=blank(PAGE_W*scale,b.height*PAGE_W*scale/b.width);
+      x.imageSmoothingQuality="high"; x.drawImage(b,0,0,c.width,c.height); b.close(); dropRules(c,x,scale);
+      await each(c,scale,n+1,files.length); c.width=0;
+    }
+    return;
+  }
+  const pdfjs=await import(PDFJS_URL);
+  const doc=await pdfjs.getDocument({data:new Uint8Array(await files[0].arrayBuffer()),password:pw||undefined}).promise;
+  try{
+    for(let n=1;n<=doc.numPages;n++){
+      const page=await doc.getPage(n), k=PAGE_W/page.getViewport({scale:1}).width, v=page.getViewport({scale:scale*k}), [c,x]=blank(v.width,v.height);
+      await page.render({canvasContext:x,viewport:v}).promise; dropRules(c,x,scale);
+      await each(c,scale,n,doc.numPages); c.width=0;
+    }
+  }finally{try{doc.destroy();}catch(_){}}
+}
+/** Reads the pictures a few ways. A reading must add up to the bank's own total, and another must agree on every date and amount. */
+async function readPictures(files,pw,R){
+  setStmtStatus("This statement is a picture. Getting the text reader ready…","grey");
+  let worker, refused=null; const good=[], saw=[];
+  try{ const T=(await import(OCR_URL)).default; worker=await T.createWorker("eng",1,OCR_OPTS); }
+  catch(_){ throw new Error("The text reader did not load. Check the connection and try again."); }
+  try{
+    for(const [scale,mode,apart] of [[4,"6"],[4,"6",true],[3,"6",true],[3,"6"],[5,"6",true],[5,"11"]]){      // apart: HSBC's two columns sit half a line apart, so read each alone
+      await worker.setParameters({tessedit_pageseg_mode:mode});
+      const pages=[];
+      await drawPictures(files,pw,scale,async(c,s,n,all)=>{
+        setStmtStatus(`Reading the picture on this device, page ${n} of ${all}${refused!==null?" (checking again)":""}…`,"grey");
+        const cut=Math.round(388*s), words=[];
+        for(const r of apart?[[0,cut],[cut,c.width-cut]]:[[0,c.width]])
+          words.push(...(await worker.recognize(c,{rectangle:{left:r[0],top:0,width:r[1],height:c.height}})).data.words);
+        pages.push(R.picturePage(words,s,c.height));});
+      try{ const got=R.read(pages,true); if(got) good.push({got,at:saw.length}); refused=refused||""; }
+      catch(e){ if(!/Nothing was counted/.test(e.message)) throw e; refused=e.message; }
+      saw.push(R.rowsSeen(pages));
+      for(const a of good) if(good.some(b=>b!==a&&R.figures(a.got)===R.figures(b.got))
+        ||a.got.rows&&a.got.rows.every(k=>saw.some((s,i)=>i!==a.at&&s.has(k)))) return a.got;
+    }
+  }finally{ worker.terminate(); }
+  if(good.length) refused="I could not read every figure in this picture the same way twice. Nothing was counted.";
+  if(refused) throw new Error(refused+" A sharper picture, or the bank's own PDF, may work.");
+  throw new Error("I could not recognise a bank I know in this picture. Nothing was counted.");
+}
+async function readBankStatement(pages,who,files,pw){
   const [R,shops]=await stmtKit();
-  const got=R.read(pages);
+  const text=pages&&pages.some(p=>p.some(i=>i.str&&i.str.trim())), got=text?R.read(pages):await readPictures(files,pw,R);
   if(!got) return null;                                    // not a bank it knows
   const age=(Date.now()-Date.UTC(got.when[0],got.when[1]-1,got.when[2]))/864e5;
   if(!(age>=-2&&age<=400)) throw new Error("The statement's date does not look right. Nothing was counted.");
@@ -2818,7 +2884,8 @@ async function readBankStatement(pages,who){
   }
   Object.values(months).forEach(g=>{ sumMonth(g);
     g.lines.sort((a,b)=>(a.source==="shop")-(b.source==="shop")||b.amount-a.amount);});     // what needs a look comes first
-  return {months,count:got.sections.reduce((n,x)=>n+x.buys.length,0)};
+  return {months,picture:!text,paid:got.sections.reduce((n,x)=>n+x.paid,0)/100,
+    of:`${got.when[2]} ${MON[got.when[1]-1]} ${got.when[0]}`,count:got.sections.reduce((n,x)=>n+x.buys.length,0)};
 }
 /** A month's total, count and categories, from its lines. Bank charges marked "Not counted" stay out. */
 function sumMonth(g){
@@ -2970,13 +3037,17 @@ async function runStatement(){
   STMT.busy=true; setStmtStatus("Reading in this browser…","grey");
   const pw=($("#stmt-pw")&&$("#stmt-pw").value)||"";
   try{
+    const files=[...input.files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+    const isPic=f=>/\.(png|jpe?g|webp|heic)$/i.test(f.name)||/^image\//.test(f.type), picture=who==="melissa"&&files.every(isPic);
+    if(files.length>1&&!picture) throw new Error("Choose one PDF or CSV at a time. Several files are only for the pages of one picture statement. Nothing was counted.");
     const pages=/\.pdf$/i.test(file.name)?await stmtPages(file,pw):null;
-    const bank=pages&&who==="melissa"?await readBankStatement(pages,who):null;
+    const bank=(pages||picture)&&who==="melissa"?await readBankStatement(pages,who,files,pw):null;
     if(bank){
-      STMT.parsed={months:bank.months,count:bank.count,dropped:0,scope:who,bank:true};
+      STMT.parsed={months:bank.months,count:bank.count,dropped:0,scope:who,bank:true,picture:bank.picture,of:bank.of};
       STMT.needsPassword=false;
       const ask=Object.values(bank.months).flatMap(g=>g.lines).filter(l=>l.source!=="shop").length;
-      setStmtStatus(`Read ${bank.count} purchase${bank.count===1?"":"s"}. They add up to the bank's total. `
+      setStmtStatus(`Statement of ${bank.of}: read ${bank.count} purchase${bank.count===1?"":"s"}. They add up to the bank's total. `
+        +(bank.paid?`Your bill payment of ${fmt(bank.paid,{cents:true})} is left out. `:"")
         +(ask?`<b>Please check the ${ask===1?"one":ask} marked below</b>, then save.`:"Every shop is known. Save when it looks right."),"pine");
       renderStmtReview();
       return;
@@ -3005,7 +3076,7 @@ async function runStatement(){
     }else{
       months=groupByMonth(rows);
       const [R,shops]=await stmtKit();
-      Object.values(months).forEach(g=>{g.lines=g.lines.map(l=>herLine(R,shops,who,R.shop(l.merchant),l.amount,l.day,R.abroad(l.merchant))); sumMonth(g);});
+      Object.values(months).forEach(g=>{g.lines=g.lines.map(l=>herLine(R,shops,who,R.shop(l.merchant),l.amount,l.day,R.abroad(l.merchant))); g.lines.forEach(l=>{l.remember=false;}); sumMonth(g);});
     }
     for(const k of Object.keys(months)) months[k].id=await statementFingerprint(   // per month, so re-reading with another period still matches
       rows.filter(r=>r.when.y+"-"+String(r.when.m+1).padStart(2,"0")===k));
@@ -3125,7 +3196,8 @@ function renderStmtPanel(open){
       Choose your card statement and press Read. Check anything marked, then Save.
       <b>The file stays on this device.</b> No AI reads it, and nobody else sees it. Only the month, the card, the number
       of purchases and the category totals are saved, plus the name and category of any shop you tick Remember for.
-      <br>UOB, Citi, Trust and MariBank PDFs are checked against the bank's own total.
+      <br>UOB, Citi, HSBC, Trust and MariBank statements are checked against the bank's own total.
+      Pictures of these work too: choose all the pages together.
       For any other bank, set the period to the two months the statement covers.`}
       ${ACTIVE==="joseph"?`<br>CSV, TXT, or a PDF with selectable text. A scanned or photographed statement cannot be read.
       <br><b>Set the period to the two months the statement covers.</b> Statements print dates without a
@@ -3134,7 +3206,7 @@ function renderStmtPanel(open){
     </div>
     <div class="stmt-row">
       <label class="filebtn" for="stmt-file">Choose file</label>
-      <input type="file" id="stmt-file" accept="application/pdf,.pdf,text/csv,.csv,text/plain,.txt">
+      <input type="file" id="stmt-file" ${ACTIVE==="melissa"?'multiple accept="application/pdf,.pdf,image/*,text/csv,.csv,text/plain,.txt"':'accept="application/pdf,.pdf,text/csv,.csv,text/plain,.txt"'}>
       <span class="stmt-name" id="stmt-name">No file chosen</span>
       <input type="password" id="stmt-pw" placeholder="PDF password (if any)" autocomplete="off"
              class="${STMT.needsPassword?"needed":""}">
@@ -3166,7 +3238,7 @@ function renderStmtPanel(open){
 
   $("#stmt-file").onchange=e=>{
     const f=e.target.files&&e.target.files[0];
-    $("#stmt-name").textContent=f?f.name:"No file chosen";
+    $("#stmt-name").textContent=e.target.files.length>1?`${e.target.files.length} pictures`:f?f.name:"No file chosen";
   };
   $("#stmt-range").onchange=e=>{STMT.range=e.target.value;};   // survives the panel re-rendering
   const cardSel=$("#stmt-card");
@@ -3217,7 +3289,7 @@ function renderStmtReview(){
           <div class="stmt-lines-in">${g.lines.map((l,i)=>
             `<div class="stmt-line" data-month="${esc(k)}" data-line="${i}"><span>${esc(l.merchant)}</span>
               <select data-cat>${CATEGORIES.concat([CAT_DEFAULT]).map(c=>`<option ${c===l.cat?"selected":""}>${esc(c)}</option>`).join("")}</select>
-              <span class="stmt-learning${l.source!=="shop"?" ask":""}">${l.source==="learned"?`Learned from ${l.count} previous correction${l.count===1?"":"s"}`:l.source==="review"?(l.noName!==undefined?"New shop: please choose":"Needs Review"):l.source==="guess"?"A guess: please check":"Merchant rule"}</span>
+              <span class="stmt-learning${l.source!=="shop"?" ask":""}">${l.source==="credit"?"Money back: choose the shop's category, or Not counted if you were paying the card":l.source==="learned"?`Learned from ${l.count} previous correction${l.count===1?"":"s"}`:l.source==="review"?(l.noName!==undefined?"New shop: please choose":"Needs Review"):l.source==="guess"?"A guess: please check":"Merchant rule"}</span>
               <label class="stmt-dim">${l.noName?"":`<input type="checkbox" data-remember ${l.remember?"checked":""}> Remember`}</label><span class="num">${fmt(l.amount,{cents:true})}</span></div>`).join("")}</div>
           <div class="stmt-dim" style="margin-top:8px">These lines exist only in this browser until approval; only approved monthly totals and opted-in merchant rules are saved.</div>
         </details>
@@ -3247,6 +3319,7 @@ function renderStmtReview(){
     if(!picked.length){setStmtStatus("Tick at least one month to save.","clay"); return;}
     const unsorted=ACTIVE==="melissa"?picked.flatMap(k=>p.months[k].lines).filter(l=>l.cat===CAT_DEFAULT).length:0;
     if(unsorted){setStmtStatus(`Choose a category for the ${unsorted===1?"shop":unsorted+" purchases"} still marked Needs Review, then save.`,"clay"); return;}
+    if(p.picture&&!confirm(`This was read from a picture. Is the statement dated ${p.of}?`)){setStmtStatus("Not saved. The date was misread, so please try a sharper picture.","clay"); return;}
     // A known bank's statement carries the skill's own id, so it replaces itself. One saved without its card cannot, so ask.
     if(p.bank){
       const twice=[...new Set(picked.filter(k=>Object.values(partsOf(existing[monthOf(k)])).some(x=>!x.card)).map(k=>miLong(parseWhen(monthOf(k)))))];

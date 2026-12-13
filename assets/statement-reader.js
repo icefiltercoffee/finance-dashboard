@@ -7,8 +7,8 @@ const MON = Object.fromEntries("JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC"
 const CARDS = [["uobLadys", /LADY'?S/i], ["krisflyerUob", /KRISFLYER/i], ["citiRewards", /CITI REWARDS/i]];
 export const CATS = ["Food & Drinks", "Groceries", "Transport", "Travel", "Insurance", "Handphone Bills", "Gym Membership",
   "Firstfruits", "Shopping", "Online subscriptions", "Wedding", "Miscellaneous", "Not counted"];
-const PAID = /^(PAYMENT|PAYMT|GIRO|AUTOPAY|AXS|FAST|INTERBANK|BILL PAYMENT)\b|THANK YOU/;
-const paidOff = what => PAID.test(what.toUpperCase()) || shop(what) === "TRANSFER TO A PERSON";        // money to the card, never spending
+const PAID = /^(PAYMENT|PAYMT|GIRO|AUTOPAY|AXS|FAST( (PAYMENT|TRANSFER|CREDIT|INCOMING)|$)|INTERBANK|(INTERNET|CASH|BILL|ONLINE|(DBS|POSB|OCBC|UOB|CITI|HSBC) BILL) PAYMENT)\b|THANK YOU/;
+const paidOff = what => !/\b(REFUND|REVERSAL)/i.test(what) && (PAID.test(what.toUpperCase().trim()) || shop(what) === "TRANSFER TO A PERSON");        // money to the card, never spending
 const NOT_A_SHOP = /\b(FEES?|CHARGES?|INTERESTS?|REBATE|CASHBACK|TRANSFER|ADVANCE|GST|INSTAL\w*|ADJUSTMENT|REVERSAL)\b/;
 
 class Refused extends Error {}
@@ -232,11 +232,84 @@ function parseMari(lines, rows) {
   return { when, sections: [cur] };
 }
 
+/** Cents from an amount read off a picture. Its comma or decimal point can come out wrong or missing, but the last two digits are
+ *  always cents, and every figure is checked against the bank's sums. Null when it is not clearly an amount. */
+function scanned(text) {
+  const m = text.trim().match(/^(\d[\d.,]*?)[., ]?(\d\d)( ?CR)?$/);
+  return m ? parseInt(m[1].replace(/\D/g, "") + m[2], 10) * (m[3] ? -1 : 1) : null;
+}
+
+const point = t => t.replace(/(\d) (\d\d)( ?CR)?$/, "$1.$2$3");            // "574 17CR": the decimal point was too faint
+const HSBC_ROW = /^(\d\d) ?([A-Z]{3}) (\d\d) ?([A-Z]{3}) (.+?) (\S+(?: CR)?)$/i;
+
+/** HSBC is a picture: purchases on the left, the bank's own sums on the right. Every sum must match, so a misread figure stops the file. */
+function parseHsbc(lines) {
+  const wrong = () => no("I could not read every figure in this picture for certain.");
+  const left = rowsOf(lines.filter(l => l[1] < 380)).map(point), rows = rowsOf(lines.filter(l => l[1] >= 380)).map(point);
+  const right = rows.map((t, i) => t === "Total Account Balance" ? t + " " + (rows[i + 1] || "") : t);        // its amount is printed half a line lower
+  if (left.some(t => CARDS.some(([, rx]) => rx.test(t)))) no("I cannot tell which card this is, or there is more than one.");
+  if (new Set(left.map(t => t.match(/From \d\d [A-Z]{3} \d{4} to \d\d [A-Z]{3} \d{4}/i)).filter(Boolean).map(m => m[0].toUpperCase())).size > 1)
+    no("There is more than one statement here. Choose one at a time.");
+  let period = null;
+  for (const t of left) {
+    const m = t.match(/From (\d\d) ([A-Z]{3}) (\d{4}) to (\d\d) ([A-Z]{3}) (\d{4})/i);
+    if (!m || period) continue;
+    period = span(m);
+    const days = period ? dayNo(period[1]) - dayNo(period[0]) : 0;
+    if (days < 25 || days > 36) wrong();
+  }
+  if (!period) wrong();
+  const [start, when] = period;
+  const one = rx => { const t = right.find(r => rx.test(r)), v = t ? scanned(t.match(rx)[1]) : null; if (v === null) wrong(); return v; };
+  const before = one(/^Previous Statement Balance (.+)/i), credits = one(/^Payments & Credits (.+)/i), total = one(/^Total Account Balance (.+)/i), buys = one(/^Purchases & \w+ (.+)/i);
+  const from = right.findIndex(t => /^Purchases &/i.test(t)), to = right.findIndex(t => /^Total Account Balance/i.test(t));
+  const fees = right.slice(from + 1, to).map(t => t.match(/^\w+ \w+ ([\d.,]+)$/)).filter(Boolean).map(m => scanned(m[1]));     // the two lines between purchases and the total
+  if (fees.length !== 2 || fees.includes(null)) wrong();
+  const seen = [];
+  const cur = { card: "hsbcRevolution", previous: null, buys: [], paid: 0, closing: total };
+  let inside = false, m;
+  for (const t of left) {
+    if (cur.previous === null && (m = t.match(/^Previous Statement Balance (.+)/i))) { cur.previous = scanned(m[1]); if (cur.previous === null) wrong(); inside = true; continue; }
+    if (inside && /^Total Due\b/i.test(t)) { inside = false; if (scanned(t.slice(9)) !== total) wrong(); }
+    if (!inside || !/^\d\d? ?[A-Z]{3}\b/i.test(t)) continue;
+    m = t.match(HSBC_ROW);
+    const amount = m ? scanned(m[6]) : null;
+    if (amount === null) wrong();
+    const [posted, bought] = datesOf(m, when);
+    if (!posted || !bought) wrong();
+    if (amount < 0 && (/^PYMT\b/i.test(m[5]) || paidOff(m[5]))) { cur.paid -= amount; seen.push(rowKey(t)); continue; }
+    const lag = dayNo(posted) - dayNo(bought);
+    if (dayNo(posted) < dayNo(start) || dayNo(posted) > dayNo(when) || lag < 0 || lag > 14) wrong();
+    seen.push(rowKey(t));
+    cur.buys.push({ posted, date: bought, shop: shop(m[5]), cents: amount, abroad: abroad(m[5]) });
+  }
+  const up = sum(cur.buys.filter(b => b.cents > 0), b => b.cents), down = cur.paid - sum(cur.buys.filter(b => b.cents < 0), b => b.cents);
+  if (inside || cur.previous !== before || up !== buys + fees[0] + fees[1] || down !== Math.abs(credits)) wrong();
+  return { when, sections: [cur], rows: [...seen, span0(period)] };
+}
+const span0 = p => "period " + p.flat().join(" ");
+/** One HSBC row's dates, amount, sign and whether it is a payment or an instalment; null when it is not a row. */
+function rowKey(t) {
+  const m = point(t).match(HSBC_ROW), amount = m && scanned(m[6]);
+  return m && amount !== null ? [m[1], m[2], m[3], m[4], amount, amount < 0 && (/^PYMT\b/i.test(m[5]) || paidOff(m[5])), /\bINSTAL/i.test(m[5])].join(" ").toUpperCase() : null;
+}
+/** Every HSBC row and period one reading saw, even if that reading as a whole did not add up. */
+export function rowsSeen(pages) {
+  const out = new Set();
+  for (const gap of [0.9, 2, 4, 0.5]) for (const t of rowsOf(linesOf(pages, gap).filter(l => l[1] < 380))) {
+    const k = rowKey(t), m = t.match(/From (\d\d) ([A-Z]{3}) (\d{4}) to (\d\d) ([A-Z]{3}) (\d{4})/i), p = m && span(m);
+    if (k) out.add(k);
+    if (p) out.add(span0(p));
+  }
+  return out;
+}
+
 /** The statement, or null when it is not a bank this knows. Throws Refused when it knows the bank but a figure does not add up. */
 export function parse(lines) {
   const rows = rowsOf(lines), has = rx => lines.some(l => rx.test(l[2])) || rows.some(t => rx.test(t));
   let got = null;
-  if (has(/YOUR TRUST CREDIT CARD STATEMENT/i)) got = parseTrust(lines, rows);
+  if (has(/HSBC VISA REVOLUTION/i)) got = parseHsbc(lines);
+  else if (has(/YOUR TRUST CREDIT CARD STATEMENT/i)) got = parseTrust(lines, rows);
   else if (has(/^MARI CREDIT CARD STATEMENT/i)) got = parseMari(lines, rows);
   else if (has(/Statement Date \d\d [A-Z]{3} \d{4}|Amount to Pay SGD/)) got = parseUob(rows);
   else if (has(/\bCITIBANK\b/i)) got = parseCiti(rows);
@@ -262,21 +335,44 @@ export function sortShop(name, rules, away = 0) {
 }
 
 /** Names never kept: people, and shops known only through a wallet, where a person's name often follows. */
-export const UNKEPT = /^(UNNAMED|TRANSFER TO A PERSON)$|\b(PAYPAL|VENMO|WISE|REVOLUT|PAYLAH|PAYNOW)\b|\bTRANSFER\b/;
+export const UNKEPT = /^(UNNAMED|TRANSFER TO A PERSON)$|\b(PAYPAL|VENMO|WISE|REVOLUT|PAYLAH|PAYNOW|GRABPAY)\b|\bTRANSFER\b/;
 
 export const digest = async text => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))), b => b.toString(16).padStart(2, "0")).join("");
 /** The skill's own name for one statement's month, so the same statement read here and by Steven replaces itself. */
 export const statementId = (who, card, when, month) => digest(`${who}|${card}|(${when.join(", ")})|${month}`);
 
+/** A date misread from a picture would move a purchase to another month without changing any total, so dates must make sense. */
+function checkDates({ when, sections }) {
+  for (const s of sections) for (const b of s.buys) {
+    const posted = dayNo(b.posted), bought = dayNo(b.date), end = dayNo(when);
+    if (posted === null || bought === null || posted > end || posted < end - 36 || bought > posted || posted - bought > 60)
+      no("I could not read every date in this picture for certain.");
+  }
+}
+
+/** What two readings of a picture must agree on: everything that decides an amount, a sign or a month. */
+export const figures = got => JSON.stringify([got.when, got.sections.map(s => [s.card, s.previous, s.paid, s.closing, s.buys.map(b => [b.cents, b.date, b.posted])])]);
+
+/** Words found in a picture, as pdf.js would give them. `scale`: picture dots per point on an A4 page. */
+export function picturePage(words, scale, height) {
+  const rows = [];
+  words = words.filter(w => /[A-Za-z0-9&@*-]/.test(w.text));          // stray marks
+  for (const w of [...words].sort((a, b) => a.bbox.y0 + a.bbox.y1 - b.bbox.y0 - b.bbox.y1)) {
+    const mid = (w.bbox.y0 + w.bbox.y1) / 2 / scale, last = rows[rows.length - 1];
+    if (last && mid - last.at <= 3.5) last.words.push(w); else rows.push({ at: mid, words: [w] });
+  }
+  return rows.flatMap(r => r.words.map(w => ({ str: w.text, width: (w.bbox.x1 - w.bbox.x0) / scale, transform: [8, 0, 0, 8, w.bbox.x0 / scale, height / scale - r.at] })));
+}
+
 /** Banks space their columns differently, so try a few gaps. Only one that adds up to the bank's total is ever accepted. */
-export function read(pages) {
+export function read(pages, picture = false) {
   let refused = null;
   for (const gap of [0.9, 2, 4, 0.5]) {
-    try { const got = parse(linesOf(pages, gap)); if (got) return got; }
+    try { const got = parse(linesOf(pages, gap)); if (got && picture) checkDates(got); if (got) return got; }
     catch (e) { if (!(e instanceof Refused)) throw e; refused = refused || e; }
   }
   if (refused) throw refused;
-  if (linesOf(pages).some(l => /United Overseas Bank|UOB (Lady|KrisFlyer|Cards?)|KRISFLYER UOB|Citibank Singapore|CITI REWARDS|Trust Bank Singapore|MariBank|MARI CREDIT CARD|HSBC/i.test(l[2])))
+  if (linesOf(pages).some(l => /United Overseas Bank|UOB (Lady|KrisFlyer|Cards?)|KRISFLYER UOB|Citibank Singapore|CITI REWARDS|Trust Bank Singapore|MariBank|MARI CREDIT CARD|HSBC|(KRISFLYER|LADY'?S).* CARD/i.test(l[2])))
     no("This bank's statement has a layout I do not know.");
   return null;
 }
