@@ -2734,7 +2734,7 @@ function buildOptions(intent,q){
 
   if(intent.kind==="feasible"||intent.kind==="deploy"&&!intent.amount){
     mk("The plan needs "+fmt(plan.cashPerMonth)+"/month in cash",
-      `${plan.rows.map(r=>esc(r.g.name)+" "+fmt(r.cashPerMonth)).join(", ")}${plan.loanPerMonth?`, plus ${fmt(plan.loanPerMonth)} to your mum`:""}. Against ${fmt(pr.net)} of monthly net that leaves <b>${fmt(surplus,{signed:true})}</b>.`,
+      `${plan.rows.map(r=>esc(r.g.name)+" "+fmt(r.cashPerMonth)).join(", ")}${plan.loanPerMonth?`, plus ${fmt(plan.loanPerMonth)} in repayments`:""}. Against ${fmt(pr.net)} of monthly net that leaves <b>${fmt(surplus,{signed:true})}</b>.`,
       [["Cash / mo",surplus,surplus<0?"bad":"good"],["Goals",0,"neutral"],["Liquidity",surplus,surplus<0?"bad":"good"],["Timeline",0,"neutral"]],
       surplus<0?`The gap is ${fmt(Math.abs(surplus))}/month. Something has to move: a date, an amount, or Melissa's income joining the projection.`:null,null);
     if(soonest) mk(`${soonest.g.name} is the binding constraint`,
