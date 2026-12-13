@@ -3546,51 +3546,112 @@ function renderFill(){
     alert("Copied a "+file+" patch to your clipboard.\n\nNothing has been changed on disk:\n\n"+txt);};
 }
 
-/* ================= 10. BRIEF ================= */
+/* ================= 10. BRIEF =================
+   Advice, not a task list (Joseph, 13 Dec 2026): each item opens with what the intern recommends,
+   then why, in this person's own numbers. No chores, and nothing is claimed that the page cannot see. */
+
+/** Cards whose purchases late in month k are probably not in yet: one statement that month and none after it. */
+function cardsStillOpen(k){
+  const i=parseWhen(k), on=(n,id)=>Object.values(partsOf((M.imports||{})[monthKey(i+n)])).filter(p=>p.card===id);
+  return CARDS.filter(c=>{
+    const here=on(0,c.id), regular=[0,1,2,3,4,5,6].filter(n=>on(-n,c.id).length).length>=3;
+    if(on(1,c.id).length) return false;
+    if(here.length) return here.length===1&&(here[0].total>=100||regular);
+    return regular||on(-1,c.id).reduce((a,p)=>a+p.total,0)>=100;
+  }).map(c=>c.name);
+}
+const andList=a=>a.length<2?a.join(""):a.slice(0,-1).join(", ")+" and "+a[a.length-1];
+
+function adviceItems(){
+  const out=[], say=(tone,icon,title,desc)=>out.push({tone,icon,title,desc});
+  const b=v=>`<b>${fmt(v)}</b>`, monthName=i=>MONFULL[miM(i)], her=M.scope.id==="melissa";
+  const next=stmtCurrentMonth()+1, pay=M.earnerTakeHome||0, home=SCOPES.joseph.model, joint=home.salary.takeHome||0;
+  // both people's balances, or the joint one: a missing side is unknown, not zero
+  const bothOf=k=>rawBal(k)!=null?rawBal(k):PARTS[k].every(p=>rawBal(p)!=null)?sumParts(k):null;
+  const cash=bothOf("cashCombined"), floor=home.ef?home.ef.amount:null, spare=cash==null||floor==null?null:cash-floor;
+  const goal=key=>home.goals.find(g=>g.key===key);
+
+  if(spare!=null&&spare<0) say("clay","!","Rebuild your emergency fund first",`Your joint cash is ${b(cash)}, ${b(-spare)} below the ${fmt(floor)} you want to keep. I would fill that gap before spending on anything not already booked.`);
+
+  // the last finished month with statements; a first month ever may be only part of one
+  const read=M.months.filter(m=>m.live&&m.hasImport&&!m.running), ready=read.slice(her?1:0).slice(-2),
+    cardsIn=m=>new Set(Object.values(partsOf((M.imports||{})[m.key])).map(p=>p.card)).size,
+    last=ready.length>1&&cardsIn(ready[1])<cardsIn(ready[0])*.6?ready[0]:ready[ready.length-1]||null;   // early in a month, the one before is the fuller picture
+  const cats=last?((M.catsByMonth[last.key]||{}).rows||[]):[], cat=n=>(cats.find(c=>c.name===n)||{}).amount||0;
+  const room=last?last.income-last.expense+cat("Wedding"):null;              // wedding payments are counted in the goal
+  const open=last?cardsStillOpen(last.key):[];
+  const typed=last?(((S.extra||{})[M.scope.id]||{})[last.key]||{}).out||{}:{};
+  const unseen=last&&(her||open.length>0||!typed.Insurance);
+
+  // 1. the wedding
+  const w=goal("wedding"), left=w&&WED.data?Math.max(0,WED.data.booked-WED.data.paid):null, n=w?w.due_i-next+1:0;
+  let share=null, together=null;
+  if(left!=null&&spare!=null){
+    const short=Math.max(0,left-Math.max(0,spare));
+    if(!left) say("pine","✓","The wedding is paid","Everything booked so far is settled.");
+    else if(!short) say("pine","✓","Pay the rest of the wedding from cash",
+      `You both still owe ${b(left)} on what is booked. Your joint cash covers it and still leaves the ${fmt(floor)} emergency fund whole.`);
+    else if(n<1) say("clay","!","The wedding needs a decision now",
+      `You both still owe ${b(left)}, which is ${b(short)} more than your spare cash, and there is no full month left to save. I would ask the vendors to move a payment before touching the emergency fund.`);
+    else{
+      together=short/n; share=together/2;
+      const fit=room==null?`That is ${Math.round(share/pay*100)}% of your take-home. I cannot see your spending yet, so I cannot say how comfortable it is.`
+        :room<share?`${monthName(last.idx)} left you only ${b(room)}, so it does not fit at that rate of spending. Travel and everyday costs are where I would find the difference.`
+        :unseen?`${monthName(last.idx)} left you ${b(room)}, before some spending I cannot see yet. I would treat this as tight, and move it on payday before anything else.`
+        :`${monthName(last.idx)} left you ${b(room)}, so you can afford it. Move it on payday and the rest is yours to use.`;
+      say(room!=null&&room<share?"clay":"pine","$",room!=null&&room<share?`The wedding needs ${fmt(share)} a month, more than you have left`:`Put ${fmt(share)} a month towards the wedding`,
+        `You both still owe ${b(left)} on what is booked${spare>0?`, and your spare cash covers ${b(spare)} of it`:", and you have no spare cash for it"}. Split evenly, the rest is ${b(share)} each from ${monthName(next)} to ${monthName(w.due_i)}. ${fit}`);
+      const free=WED.data.budget-WED.data.booked, full=(short+free)/n/2;
+      if(free>=500) say("clay","▲","Be slow to book anything more",
+        `${b(free)} of the wedding budget is not booked yet. Using all of it would lift your share to ${b(full)} a month${room!=null&&full>room?`, more than ${monthName(last.idx)} left you`:""}. I would treat that money as a cushion, not as something to spend.`);
+    }
+  }
+
+  // 2. this person's own spending
+  if(last&&last.expense>0){
+    const trip=cat("Travel"), daily=cats.filter(c=>!["Travel","Wedding","Firstfruits","Insurance"].includes(c.name))[0];
+    if(trip>=last.expense*.4&&trip>=500) say("clay","→",share?"Hold off on another trip until the wedding is paid":"Keep the next few months light on travel",
+      `Travel took ${b(trip)} of the ${fmt(last.expense)} you spent in ${monthName(last.idx)}. ${share?`That is ${(trip/share).toFixed(1)} months of your wedding share. If that was one trip, it is fine. A second before ${monthName(w.due_i)} is what would break the plan.`:"If that was one trip, it is fine, as long as it does not become the usual month."}`);
+    if(daily&&daily.amount>=pay*.1) say("grey","◇",`${esc(daily.name)} is the easiest place to save`,
+      `It is your biggest everyday cost: ${b(daily.amount)} in ${monthName(last.idx)}, about ${fmt(daily.amount/30)} a day. Spending a fifth less would free ${b(daily.amount/5)} a month${share?`, or ${Math.round(daily.amount/5/share*100)}% of your wedding share`:""}.`);
+  }
+
+  // 3. the safety net
+  const loan=home.liabilities.find(l=>l.key==="mortgage"&&l.startsIdx>next), three=joint*3;
+  if(spare!=null&&spare>=0){
+    say("pine","◇","Leave the emergency fund alone",`Keep ${b(floor)} in cash, even when wedding bills land.${floor<three&&loan?` It covers two months of pay, which is thin with a mortgage starting in ${miY(loan.startsIdx)}. After the wedding I would build it to three, ${b(three)}.`:""}`);
+  }
+
+  // 4. the home
+  const bto=goal("bto"), cpf=bothOf("cpfOaCombined");
+  if(bto&&cpf!=null&&bto.due_i>=next){
+    const amt=goalAmount(bto), need=Math.max(0,amt-cpf), months=bto.due_i-next+1;
+    say("pine","◆","Let CPF carry the BTO",need?`You both hold ${b(cpf)} towards ${fmt(amt)}. The last ${b(need)} needs ${b(need/months)} a month going into your OAs until ${miLong(bto.due_i)}. ${need/months<=(home.salary.cpf||0)?"Your monthly CPF may well cover that, so I would not set cash aside for it while the wedding is being paid.":"That is more than your CPF brings in, so expect to add some cash."}`
+      :`You both hold ${b(cpf)}, enough for the ${fmt(amt)} you need. I would not set any cash aside for it.`);
+  }
+  const reno=goal("renovation");
+  if(reno&&w&&reno.due_i>w.due_i){
+    const from=Math.max(next,w.due_i+1), months=reno.due_i-from+1, amt=goalAmount(reno), each=amt/Math.max(1,months);
+    if(months>0&&joint&&each>joint*.35) say("clay","⌂","Plan a smaller renovation, or a later one",
+      `${b(amt)} by ${miLong(reno.due_i)} means saving ${b(each)} a month between you once the wedding is over. That is ${Math.round(each/joint*100)}% of your joint take-home, which I do not think is realistic.${together&&together<each*.9?` At the pace you will be saving for the wedding, you would have about ${b(together*months)} by then, or the full amount by ${miLong(from+Math.ceil(amt/together)-1)}.`:""}`);
+    else if(months>0) say("pine","⌂","Start the renovation fund after the wedding",`${b(each)} a month between you from ${miLong(from)} reaches ${fmt(amt)} by ${miLong(reno.due_i)}.`);
+  }
+
+  // 5. how far to trust this
+  const blind=[...(open.length?[`later purchases on ${andList(open)}`]:[]),...(last&&!her&&!typed.Insurance?["insurance, tithe and cash"]:last&&!her&&!typed.Firstfruits&&!cat("Firstfruits")?["tithe"]:last&&her?["anything not paid by card"]:[])];
+  const base=cash==null?"I do not have both your cash balances, so I have left out the wedding and the emergency fund."
+    :left==null?"I could not read the wedding figures, so I have left the wedding out.":"The goal advice uses the cash and CPF you last typed, and an even split of the wedding.";
+  say("grey","?","How sure I am",base+(!last?" I have not seen a full month of your spending, so I have left spending out."
+    :blind.length?` The spending advice is a low estimate, because my ${monthName(last.idx)} figures may be missing ${blind.join(", and ")}.`:""));
+  return out;
+}
+
 function renderBrief(){
   const host=$("#p-brief"); if(!host) return;
-  const pr=project(), plan=pr.plan;
-  const surplus=pr.net-plan.cashPerMonth-plan.loanPerMonth;
-  const items=[]; const push=(tone,icon,title,desc)=>items.push({tone,icon,title,desc});
-
-  if(surplus<0) push("clay","!","The plan does not fit the income",
-    `Your three goals need <b>${fmt(plan.cashPerMonth)}/month</b> in cash${plan.loanPerMonth?`, plus <b>${fmt(plan.loanPerMonth)}</b> to your mum`:""}, against <b>${fmt(pr.net)}</b> of monthly net. That is a <b>${fmt(Math.abs(surplus))}/month</b> gap. ${S.includeMelissa?"":`Melissa's ${fmt(M.proj.melissaMonthly)} take-home is not in this projection — adding it closes ${fmt(Math.min(Math.abs(surplus),M.proj.melissaMonthly||0))} of it.`}`);
-  else push("pine","$","The plan fits, with room",
-    `After every goal contribution you keep <b>${fmt(surplus)}/month</b>.`);
-
-  const soon=plan.rows.slice().sort((a,b)=>a.due-b.due)[0];
-  if(soon) push("clay","▲",`${soon.g.name} is the binding constraint`,
-    `<b>${fmt(soon.amt)}</b> by <b>${miLong(soon.due)}</b> — ${soon.months} months away, so <b>${fmt(soon.cashPerMonth)}/month</b>. It is the earliest and steepest claim; everything else queues behind it.`);
-
-  const bto=plan.rows.find(r=>r.g.key==="bto");
-  if(bto){
-    if(bto.cpfUnknown) push("clay","?","BTO is being costed as all cash",
-      `<b>${fmt(bto.amt)}</b> by ${miLong(bto.due)} is meant to draw CPF first. No CPF balance is recorded, so it is showing as <b>100% cash</b> — the worst case. Enter both CPF balances and this number will fall.`);
-    else push("pine","◆","BTO splits CPF first, then cash",
-      `<b>${fmt(bto.cpfPart)}</b> from CPF and <b>${fmt(bto.cashPart)}</b> from cash, on ${fmt(plan.cpfAvail)} of CPF today plus ${fmt(plan.monthlyCPF)}/month accruing to ${miLong(bto.due)}. Assumes the balance you entered is usable for housing.`);
-  }
-
-  const ef=M.ef;
-  if(ef){
-    const cash=cashBalance();
-    push(cash==null?"grey":(cash>=ef.amount?"pine":"clay"), "◇", "Emergency fund floor",
-      `<b>${fmt(ef.amount)}</b> — ${ef.months} months of combined take-home, held in cash. ${cash==null?"No cash balance entered, so it can't be checked.":cash>=ef.amount?`Your ${fmt(cash)} cash covers it with ${fmt(cash-ef.amount)} to spare.`:`Your ${fmt(cash)} cash is <b>${fmt(ef.amount-cash)} short</b> of it. This is not a goal you can defer — it is the floor.`}`);
-  }
-
-  const sl=M.liabilities.find(l=>l.repayIdx!=null);
-  if(sl) push("pine","→",`${sl.name} amortises from ${miLong(sl.repayIdx)}`,
-    `<b>${fmt(sl.outstanding)}</b> to your mum, falling ${fmt(sl.repayMonthly)}/month — clear in <b>${Math.ceil(sl.outstanding/sl.repayMonthly)} months</b>, ${miLong(sl.repayIdx+Math.ceil(sl.outstanding/sl.repayMonthly)-1)}. Cash out but net-worth neutral, so the line doesn't dip for it.`);
-
-  const done=M.months.filter(m=>!m.partial);
-  if(done.length>=3) push("grey","⌁","What the trailing spend is built on",
-    `Expenses run at <b>${fmt(pr.B.expense)}/month</b> on the last three complete months (${done.slice(-3).map(m=>MON[miM(m.idx)]+" "+fmt(m.expense,{compact:true})).join(", ")}). ${(c=>c?`The largest line in ${MONFULL[miM(done[done.length-1].idx)]} was ${esc(c.name)}, ${fmt(c.amount)}.`:"")(M.catsByMonth[done[done.length-1].key]?.rows[0])}`);
-
-  (M.raw.decisions||[]).forEach(x=>push("pine","→",esc(x.name),esc(x.detail)));
-
   const T={clay:"var(--neg)",pine:"var(--pine)",grey:"var(--ink-faint)"};
   host.innerHTML=`<div class="sec-head"><h2>Finance brief</h2>
-      <span class="hint">decisions ahead of statistics</span></div>
-    ${items.map(it=>`<div class="bitem">
+      <span class="hint">what I would do</span></div>
+    ${adviceItems().map(it=>`<div class="bitem">
       <div class="bi" style="background:${it.tone==="clay"?"var(--neg-soft)":it.tone==="pine"?"var(--pine-soft)":"var(--paper-2)"};color:${T[it.tone]}">${it.icon}</div>
       <div><div class="bt" style="color:${T[it.tone]}">${it.title}</div><div class="bd">${it.desc}</div></div></div>`).join("")}`;
 }
@@ -3814,8 +3875,7 @@ function renderFAQ(){
           <ul>
             <li><b>Upload each card's statement</b> once a month. Every card adds to the month.</li>
             <li><b>Fill in what the cards don't show.</b> Salary is taken as ${fmt(M.joseph.takeHome)} unless a different amount is typed.</li>
-            <li><b>The brief regenerates</b> from the new figures — the schedule, the shortfall and the
-                binding constraint all recompute.</li>
+            <li><b>The brief updates its advice</b> from the new figures.</li>
           </ul></div>
       </div>
       <div class="card pad">

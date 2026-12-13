@@ -408,15 +408,5 @@
       }
     ]
   },
-  "decisions": [
-    {
-      "name": "Upload each card statement once a month",
-      "detail": "Under Spending habits. Every card adds to the month; none replaces another."
-    },
-    {
-      "name": "Add what the cards miss",
-      "detail": "Insurance, tithe and cash, in the monthly calculator. Press Save to count them."
-    }
-  ],
   "footer": "Finance Intern — Steven · Card statements and your entries from September 2026"
 }
