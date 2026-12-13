@@ -35,3 +35,32 @@ export async function milesService(env, path, init = {}) {
 
 /* One-time move of the old KV merchant rules into Miles Pilot (see api/miles/learn.js). */
 export const MIGRATION_KEY = "miles-migration-v1";
+
+/* Shops learned by the statement reader on Joseph's Mac wait under SENDING until this hands them to
+   Miles Pilot (name and type only). SHARED is Miles Pilot's list as last read, for that reader.
+   Each shop is handed over once, so one removed or changed in Miles Pilot later stays that way. */
+export const SENDING = "shops-to-share-v1", SHARED = "miles-shops-v1";
+export async function shareShops(env, data) {
+  const kv = env.FINANCE_STATE;
+  if (!kv) return data;
+  try {
+    const waiting = await kv.get(SENDING, "json") || {}, before = await kv.get(SHARED, "json") || {};
+    const taught = { ...(before.taught || {}) };
+    const fresh = Object.entries(waiting).filter(([phrase, category]) => typeof category === "string" && taught[phrase] !== category);
+    if (fresh.length) {
+      const sent = await milesService(env, "/service/learn", { method: "POST",
+        body: JSON.stringify({ rules: fresh.slice(0, 250).map(([phrase, category]) => ({ phrase, category })), evidence: "Taught from a card statement review." }) });
+      if (sent.status === 200 && sent.data && sent.data.ok) {
+        const refused = new Set((sent.data.refused || []).map(r => String(r.phrase).toUpperCase()));
+        for (const [phrase, category] of fresh.slice(0, 250)) if (!refused.has(phrase.toUpperCase())) taught[phrase] = category;
+        const again = await milesService(env, "/service/rules");
+        if (again.status === 200) data = again.data;
+        else return data;                                  // the list is not known for certain: try again next time
+      }
+    }
+    const only = rows => (Array.isArray(rows) ? rows : []).map(r => ({ phrase: r.phrase, category: r.category }));
+    const next = { rules: [...only(data.shared), ...only(data.learned)], taught };
+    if (JSON.stringify(next) !== JSON.stringify({ rules: before.rules, taught: before.taught })) await kv.put(SHARED, JSON.stringify({ ...next, at: new Date().toISOString() }));
+  } catch { /* the page still gets its rules; the shops wait for the next visit */ }
+  return data;
+}

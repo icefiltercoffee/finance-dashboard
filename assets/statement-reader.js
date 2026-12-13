@@ -322,7 +322,7 @@ export function parse(lines) {
   return got;
 }
 
-/** [category, "known" | "guess" | "new"]: the skill's own order. `rules` is the skill's shop list. */
+/** [category, "known" | "guess" | "new"]: the skill's own order. `rules` is Miles Pilot's shop list with the budget's own choices. */
 export function sortShop(name, rules, away = 0) {
   const learned = rules.learned || {};
   const hit = Object.keys(learned).filter(p => learned[p] !== "Not counted" ? name.includes(p) : name === p || name === "CR " + p)
@@ -330,6 +330,7 @@ export function sortShop(name, rules, away = 0) {
   const stays = hit !== null && ((rules.online || []).includes(hit) || ["Online subscriptions", "Wedding", "Not counted"].includes(learned[hit]));
   if (away && !stays && !NOT_A_SHOP.test(name)) return ["Travel", away > 1 ? "known" : "guess"];
   if (hit !== null) return [learned[hit], "known"];
+  if (rules.seen && rules.seen[name] && !NOT_A_SHOP.test(name)) return [rules.seen[name], "guess"];
   for (const [cat, rx] of Object.entries(rules.guess || {})) if (new RegExp(rx, "i").test(name)) return [cat, "guess"];
   return ["Needs Review", "new"];
 }

@@ -1664,7 +1664,7 @@ const MILES={status:"idle", promise:null, rules:null, rulesError:null,
   state:{sharedMappings:[], learnedMappings:[], regulars:[], accountState:"local", strategyRules:[]}};
 /* Engine category → this dashboard's own category (the sheet's taxonomy). */
 const MILES_BUCKET={dining:"Food & Drinks", bakery:"Food & Drinks", fast_food:"Food & Drinks", groceries:"Groceries",
-  ride_hailing:"Transport", petrol:"Transport", travel:"Travel", insurance:"Insurance", telco:"Handphone Bills",
+  ride_hailing:"Transport", petrol:"Transport", public_transport:"Transport", subscription:"Online subscriptions", travel:"Travel", insurance:"Insurance", telco:"Handphone Bills",
   fitness:"Gym Membership", charity:"Firstfruits", pharmacy:"Shopping", fashion:"Shopping", beauty:"Shopping",
   retail:"Shopping", online_shopping:"Shopping", local_jewellery:"Shopping", entertainment:"Miscellaneous"};
 const milesReady=()=>MILES.status==="ready"&&!!window.MilesEngine&&!!window.MilesProfile;
@@ -2792,15 +2792,24 @@ async function stmtPages(file,password){
 }
 
 /* ---- Melissa's statements: the statement-upload skill's own reader and shop list, run in this browser ----
-   assets/statement-reader.js and assets/shops.json come from ~/Steven/.claude/skills/statement-upload. */
-const stmtKit=()=>Promise.all([import("./assets/statement-reader.js"),
-  fetch("assets/shops.json").then(r=>{if(!r.ok) throw new Error("The shop list did not load. Please try again."); return r.json();})]);
+   assets/statement-reader.js and assets/shops.json (budget rules) come from ~/Steven/.claude/skills/statement-upload. */
+/* Shops come from Miles Pilot's one list; shops.json holds only the budget's own choices. */
+const stmtKit=async()=>{
+  const [R,shops]=await Promise.all([import("./assets/statement-reader.js"),
+    fetch("assets/shops.json").then(r=>{if(!r.ok) throw new Error("The shop list did not load. Please try again."); return r.json();}), milesLoad()]);
+  if(milesReady()&&MILES.rulesError) await milesRefreshRules();
+  if(!milesReady()||MILES.rulesError) throw new Error("The shop list did not load. Please try again.");
+  const named={};
+  for(const r of [...MILES.state.sharedMappings,...MILES.state.learnedMappings]) if(shops.types[r.category]) named[r.phrase.toUpperCase()]=shops.types[r.category];
+  return [R,{...shops,learned:{...named,...shops.budget}}];
+};
 /** One purchase on Melissa's tab. The name is cleaned of card, ID and reference numbers first; people are never remembered. */
 function herLine(R,shops,who,name,amount,day,away){
   if(amount<0&&name!=="CASHBACK") return {merchant:name,amount,cat:CAT_DEFAULT,day,normalised:name,noName:true,source:"credit",remember:false};   // a refund or a bill payment: only she knows
   const key=name.slice(0,60).trim()+(away>1?" (OVERSEAS)":""), noName=R.UNKEPT.test(name);
   const taught=!noName&&(S.merchantRules||[]).find(r=>r.scope===who&&r.merchant===key);
-  const [cat,sure]=taught?[taught.category,"known"]:R.sortShop(name,shops,away);
+  const type=shops.types[MilesEngine.classifyMerchant(name).category];
+  const [cat,sure]=taught?[taught.category,"known"]:R.sortShop(name,{...shops,seen:type?{[name]:type}:{}},away);
   return {merchant:name,amount,cat,day,normalised:key,noName,source:sure==="known"?"shop":sure==="guess"?"guess":"review",remember:sure!=="known"&&!noName};
 }
 /* ---- picture statements: HSBC PDFs, photos and screenshots ----
