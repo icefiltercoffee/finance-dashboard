@@ -78,6 +78,35 @@ async function read(kv) {
   }
 }
 
+/** {month: {what: amount}}: spending that counts towards a card's bonus cap. Months and totals only. */
+function sanitiseCap(src) {
+  if (!src || typeof src !== "object") return null;
+  const out = {};
+  for (const [month, cells] of Object.entries(src).slice(0, 4)) {
+    if (!MONTH_RE.test(month) || !cells || typeof cells !== "object") continue;
+    const clean = {};
+    for (const [k, v] of Object.entries(cells).slice(0, MAX_CATS))
+      if (CAT_RE.test(k) && Number.isFinite(Number(v)) && Math.abs(Number(v)) <= 1e7) clean[k] = Number(v);
+    if (Object.keys(clean).length) out[month] = clean;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/** Totals by category, type of shop and what each card earns, for the miles score. No single purchase, shop, date or card number. */
+function sanitiseMiles(src) {
+  if (!Array.isArray(src)) return null;
+  const n = v => Number.isFinite(Number(v)) && Math.abs(Number(v)) <= 1e7 ? Number(v) : 0, out = [];
+  for (const g of src.slice(0, 80)) {
+    if (!g || typeof g !== "object" || !CAT_RE.test(g.c || "") || !g.r || typeof g.r !== "object") continue;
+    const r = {};
+    for (const [id, v] of Object.entries(g.r).slice(0, 12))
+      if (/^[A-Za-z0-9]{1,24}$/.test(id) && Array.isArray(v)) r[id] = v.slice(0, 2).map(x => Math.min(20, Math.max(0, n(x))));
+    out.push({ c: g.c, s: n(g.s), f: n(g.f), w: n(g.w), r, ...(/^[0-4]{1,5}$/.test(g.l || "") ? { l: g.l } : {}), n: Math.max(0, Math.round(n(g.n))),
+      ...(/^[a-z_]{1,24}$/.test(g.t || "") ? { t: g.t } : {}), ...(Number.isInteger(g.m) && g.m > 0 && g.m < 10000 ? { m: g.m } : {}), ...(g.a === 1 ? { a: 1 } : {}) });
+  }
+  return out.length ? out : null;
+}
+
 /* An imported statement month. Deliberately narrow: a month, a total, a count
    and category totals. Merchant lines, card numbers, filenames and any other
    statement text are rejected here as well as never being sent — the schema is
@@ -104,11 +133,16 @@ function sanitiseImport(rec) {
     cats[k] = n;
     if (Object.keys(cats).length >= MAX_CATS) break;
   }
+  const cap = sanitiseCap(rec.cap), miles = sanitiseMiles(rec.miles);
   return {
     total,
     count: Number.isFinite(count) && count >= 0 ? Math.round(count) : 0,
     cats,
     card: typeof rec.card === "string" && /^[A-Za-z0-9]{1,24}$/.test(rec.card) ? rec.card : null,
+    ...(/^\d{4}-(0[1-9]|1[0-2])-\d\d$/.test(rec.on || "") ? { on: rec.on } : {}),       // the statement's date
+    ...(cap ? { cap } : {}),
+    ...(miles ? { miles } : {}),
+    ...(typeof rec.back === "number" && Math.abs(rec.back) <= 1e5 ? { back: rec.back } : {}),       // cashback paid
     ...(rec.src === "folder" ? { src: "folder" } : {}),       // read by Steven, not on the page
     statementId: typeof rec.statementId === "string" && /^[a-f0-9]{64}$/.test(rec.statementId) ? rec.statementId : null,
     at: typeof rec.at === "string" && rec.at.length <= 32 ? rec.at : new Date().toISOString()
