@@ -1836,8 +1836,8 @@ function milesCards(){
   const statementDays={};
   mine.forEach(x=>{const d=ccGet(x.fin.id,"day"); if(x.eng&&d) statementDays[x.eng.id]=d;});
   return {settings, rows:p.rows, mine, statementDays,
-    pool:mine.filter(x=>x.eng&&!x.eng.is_reference_only).map(x=>x.eng),
-    cashback:mine.filter(x=>x.eng&&x.eng.is_reference_only).map(x=>x.eng)};
+    pool:mine.filter(x=>!x.fin.her&&x.eng&&!x.eng.is_reference_only).map(x=>x.eng),
+    cashback:mine.filter(x=>!x.fin.her&&x.eng&&x.eng.is_reference_only).map(x=>x.eng)};
 }
 function milesBucket(info){
   if(!info||!info.known) return CAT_DEFAULT;
@@ -1907,7 +1907,7 @@ function milesStatusHtml(){
   const k=milesCards(), r=MILES.rules||{};
   const dates=k.pool.concat(k.cashback).map(c=>c.last_verified_date).filter(Boolean).sort();
   const lady=k.settings&&k.settings.ladyCategory;
-  const cards=k.mine.map(x=>!x.eng?`${esc(x.fin.name)} <span class="unk">(not in Miles Pilot's card data — never recommended)</span>`
+  const cards=k.mine.filter(x=>!x.fin.her).map(x=>!x.eng?`${esc(x.fin.name)} <span class="unk">(not in Miles Pilot's card data — never recommended)</span>`
     :x.eng.is_reference_only?`${esc(x.fin.name)} <span class="unk">(cashback — shown only where it beats miles)</span>`
     :esc(x.fin.name)+(x.eng.slug==="uob-ladys"?` <span class="unk">(${lady?esc(lady.replace(/_/g," "))+" selected":"category not set in Miles Pilot"})</span>`:"")).join(" · ");
   const rules=MILES.rulesError
@@ -2189,8 +2189,11 @@ const CARDS=[
   {id:"krisflyerUob",   name:"KrisFlyer UOB",   iss:"UOB",       img:"assets/cards/krisflyer-uob.jpg",  engine:"krisflyer-uob"},
   {id:"mari",           name:"Mari Credit Card",iss:"MariBank",  img:"assets/cards/mari.webp",          engine:"mari-credit-card"},
   {id:"trustFreedom",   name:"Trust Freedom",   iss:"Trust Bank",img:"assets/cards/trust-freedom.jpg",  engine:null},
-  {id:"uobLadys",       name:"UOB Lady's",      iss:"UOB",       img:"assets/cards/uob-ladys.jpg",      engine:"uob-ladys", cap:1000}
+  {id:"uobLadys",       name:"UOB Lady's",      iss:"UOB",       img:"assets/cards/uob-ladys.jpg",      engine:"uob-ladys", cap:1000},
+  {id:"dbsWomansWorld", name:"DBS Woman's World",iss:"DBS",      img:"assets/cards/dbs-womans-world.jpg",engine:"dbs-womans-world", cap:1000, her:true},
+  {id:"dbsAltitude",    name:"DBS Altitude",    iss:"DBS",       img:"assets/cards/dbs-altitude.jpg",   engine:"dbs-altitude", her:true}
 ];
+/* her: Melissa's cards only, so they are never shown on or compared for Joseph's tab. */
 /* engine: the card's slug in Miles Pilot's engine (null = not in its card data). */
 const ccKey=(id,f,who)=>who==="melissa"?`cc_m_${id}_${f}`:`cc_${id}_${f}`;
 const ccGet=(id,f,who)=>{const v=S.balances[ccKey(id,f,who)]; return v==null?null:Number(v);};
@@ -2236,7 +2239,7 @@ function milesFrom(who,id,lines){
 function milesMonth(who,k){
   if(!window.MilesScore) return null;
   const all=savedParts(who).filter(p=>p.month===k&&MilesScore.CARDS[p.card]), held=new Set(savedParts(who).map(p=>p.card));
-  const own=Object.keys(MilesScore.CARDS).filter(id=>who==="joseph"||held.has(id)), caps={};
+  const own=Object.keys(MilesScore.CARDS).filter(id=>held.has(id)||(who==="joseph"&&!(CARDS.find(c=>c.id===id)||{}).her)), caps={};
   CARDS.filter(c=>c.cap&&own.includes(c.id)).forEach(c=>{caps[c.id]=ccGet(c.id,"lim",who)??c.cap;});
   const lady=who==="joseph"?0:ccGet("uobLadys","cat",who), got=MilesScore.score(all.filter(p=>p.miles).map(p=>({card:p.card,rows:p.miles})),own,caps,lady);
   return {got,old:[...new Set(all.filter(p=>!p.miles).map(p=>p.card))],any:all.length>0};
@@ -2329,7 +2332,7 @@ function renderCards(){
   if(!window.MilesScore&&MILES.status!=="failed") milesLoad().then(ok=>{if(ok) renderCards();});
   if(host.contains(document.activeElement)&&/INPUT|SELECT/.test(document.activeElement.tagName)) return;      // never redraw a box being typed in
   const who=ACTIVE, k=keyOf(lookBack()), mine=new Set(savedParts(who).map(p=>p.card));
-  const cards=who==="joseph"?CARDS:CARDS.filter(c=>mine.has(c.id));
+  const cards=who==="joseph"?CARDS.filter(c=>!c.her):CARDS.filter(c=>mine.has(c.id));
   host.innerHTML=`<div class="sec-head"><h2>Credit cards</h2>
       <span class="hint">how much of each bonus cap was used · ${miLong(lookBack())}</span></div>
     ${cards.length?`<div id="ms-score">${milesScoreHtml(who,k)}</div><div id="cc-total">${capTotalHtml(who,cards,k)}</div>`:`<p class="hab-line">Her cards appear here after her first statement.</p>`}
@@ -3423,7 +3426,7 @@ function renderStmtPanel(open){
       Choose your card statement and press Read. Check anything marked, then Save.
       <b>The file stays on this device.</b> No AI reads it, and nobody else sees it. Only the month, the card, the number
       of purchases and the category totals are saved, plus the name and category of any shop you tick Remember for.
-      <br>UOB, Citi, HSBC, Trust and MariBank statements are checked against the bank's own total.
+      <br>UOB, Citi, HSBC, Trust, MariBank and DBS statements are checked against the bank's own total.
       Pictures of these work too: choose all the pages together.
       For any other bank, set the period to the two months the statement covers.`}
       ${ACTIVE==="joseph"?`<br>CSV, TXT, or a PDF with selectable text. A scanned or photographed statement cannot be read.
@@ -3446,7 +3449,7 @@ function renderStmtPanel(open){
       </label>
       ${ACTIVE==="joseph"?`<label class="stmt-period"><span>Card</span>
         <select id="stmt-card" aria-label="Card this statement is for"><option value="">Not sure</option>
-          ${CARDS.map(c=>`<option value="${c.id}" ${STMT.card===c.id?"selected":""}>${esc(c.name)}</option>`).join("")}
+          ${CARDS.filter(c=>!c.her).map(c=>`<option value="${c.id}" ${STMT.card===c.id?"selected":""}>${esc(c.name)}</option>`).join("")}
         </select></label>`:""}
       <button class="btn primary" id="stmt-run">Read statement</button>
     </div>

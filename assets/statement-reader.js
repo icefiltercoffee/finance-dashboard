@@ -4,7 +4,8 @@
    test_page_reader.py beside that script: it feeds both the same statements and compares every answer. */
 
 const MON = Object.fromEntries("JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split(" ").map((m, i) => [m, i + 1]));
-const CARDS = [["uobLadys", /LADY'?S/i], ["krisflyerUob", /KRISFLYER/i], ["citiRewards", /CITI REWARDS/i]];
+const CARDS = [["uobLadys", /LADY'?S/i], ["krisflyerUob", /KRISFLYER/i], ["citiRewards", /CITI REWARDS/i],
+  ["dbsWomansWorld", /^DBS WOMAN'?S WORLD/i], ["dbsAltitude", /^DBS ALTITUDE/i]];
 export const CATS = ["Food & Drinks", "Groceries", "Transport", "Travel", "Insurance", "Handphone Bills", "Gym Membership",
   "Firstfruits", "Shopping", "Online subscriptions", "Wedding", "Miscellaneous", "Not counted"];
 const PAID = /^(PAYMENT|PAYMT|GIRO|AUTOPAY|AXS|FAST( (PAYMENT|TRANSFER|CREDIT|INCOMING)|$)|INTERBANK|(INTERNET|CASH|BILL|ONLINE|(DBS|POSB|OCBC|UOB|CITI|HSBC) BILL) PAYMENT)\b|THANK YOU/;
@@ -74,7 +75,7 @@ function closeFile(when, cur, sections, owed) {
 function parseCiti(rows) {
   let when = null, cur = null, owed = null, m; const sections = [];
   for (let t of rows) {
-    t = t.replace(/(\.\d\d\)?) \d{12,}$/, "$1");
+    t = t.replace(/(\.\d\d\)?)( \d{4}| \d{12,})+$/, "$1");
     if (!when && (m = t.match(/Statement Date:? ([A-Z][a-z]+) (\d\d?), (\d{4})/))) when = [+m[3], MON[m[1].slice(0, 3).toUpperCase()], +m[2]];
     if (owed === null && (m = t.match(/Current Balance \$([\d,]+\.\d\d)( ?CR)?/))) owed = m[2] ? 0 : cents(m[1]);
     if ((m = t.match(/TRANSACTIONS FOR (.+)/)) && !t.startsWith("ALL ")) {
@@ -96,6 +97,41 @@ function parseCiti(rows) {
     cur.buys.push({ posted: day, date: day, shop: shop(what), cents: amount, abroad: abroad(what) });
   }
   return closeFile(when, cur, sections, owed);
+}
+
+const DBS_CARD = /^(DBS .+?) CARD NO\.? ?:/i;
+const DBS_COIN = new RegExp(`^((${COIN})|[A-Z. ]*\\b(DOLLARS?|YEN|EUROS?|WON|BAHT|RINGGIT|DONG|POUNDS?|RUPIAH|RUPEES?|YUAN|RENMINBI|PESOS?|FRANCS?|KRON[AE]R?|DIRHAMS?)) ?[\\d,]+(\\.\\d+)?$`, "i");
+function parseDbs(rows) {
+  let when = null, cur = null, name = null, owed = null, m; const sections = [];
+  const signed = x => cents(x[1]) * (x[2] ? -1 : 1);
+  for (const t of rows) {
+    if (!when && (m = t.match(/^(\d\d) ([A-Z]{3}) (\d{4}) \$[\d,]+\.\d\d/i)) && MON[m[2].toUpperCase()]) when = [+m[3], MON[m[2].toUpperCase()], +m[1]];
+    if ((m = t.match(/^GRAND TOTAL FOR ALL CARD ACCOUNTS ?: ?([\d,]+\.\d\d)( ?CR)?$/i))) { owed = signed(m); continue; }
+    if ((m = t.match(DBS_CARD))) {
+      const card = cardIn(m[1]);
+      if (cur && card !== cur.card) no("One card ends without a total before the next begins.");
+      name = card; continue;
+    }
+    if ((m = t.match(/^PREVIOUS BALANCE ([\d,]+\.\d\d)( ?CR)?$/i))) {
+      if (cur) no("One card ends without a total before the next begins.");
+      sections.push(cur = { card: name, previous: signed(m), buys: [], paid: 0, closing: null });
+      continue;
+    }
+    if (cur && (m = t.match(/^TOTAL ?: ?([\d,]+\.\d\d)( ?CR)?$/i))) { cur.closing = signed(m); cur = null; continue; }
+    if (cur && cur.buys.length && DBS_COIN.test(t) && !/SINGAPORE/i.test(t)) { cur.buys[cur.buys.length - 1].abroad = 2; continue; }
+    m = t.match(/^(\d\d) ([A-Z]{3}) (.+)$/);
+    if (!m || !MON[m[2]]) continue;
+    if (!(cur && when)) no("There are purchases outside any card I can recognise.");
+    const a = m[3].match(/ ([\d,]+\.\d\d)( ?CR)?$/);
+    if (!a) no("A purchase line has no amount I can read.");
+    const amount = signed(a), what = m[3].slice(0, a.index);
+    if (amount < 0 && paidOff(what)) { cur.paid -= amount; continue; }
+    const day = [yearOf(when, m[2]), MON[m[2]], +m[1]];
+    cur.buys.push({ posted: day, date: day, shop: shop(what), cents: amount, abroad: abroad(what) });
+  }
+  if (cur || new Set(sections.map(s => s.card)).size !== sections.length) no("I cannot tell this file's cards apart.");
+  if (sections.length && owed !== sum(sections, s => s.closing)) no("The cards do not add up to the statement's grand total.");
+  return { when, sections };
 }
 
 function parseUob(rows) {
@@ -311,6 +347,7 @@ export function parse(lines) {
   if (has(/HSBC VISA REVOLUTION/i)) got = parseHsbc(lines);
   else if (has(/YOUR TRUST CREDIT CARD STATEMENT/i)) got = parseTrust(lines, rows);
   else if (has(/^MARI CREDIT CARD STATEMENT/i)) got = parseMari(lines, rows);
+  else if (rows.some(t => DBS_CARD.test(t))) got = parseDbs(rows);
   else if (has(/Statement Date \d\d [A-Z]{3} \d{4}|Amount to Pay SGD/)) got = parseUob(rows);
   else if (has(/\bCITIBANK\b/i)) got = parseCiti(rows);
   if (!got || !got.when || !got.sections.length) return null;
@@ -373,7 +410,7 @@ export function read(pages, picture = false) {
     catch (e) { if (!(e instanceof Refused)) throw e; refused = refused || e; }
   }
   if (refused) throw refused;
-  if (linesOf(pages).some(l => /United Overseas Bank|UOB (Lady|KrisFlyer|Cards?)|KRISFLYER UOB|Citibank Singapore|CITI REWARDS|Trust Bank Singapore|MariBank|MARI CREDIT CARD|HSBC|(KRISFLYER|LADY'?S).* CARD/i.test(l[2])))
+  if (linesOf(pages).some(l => /United Overseas Bank|UOB (Lady|KrisFlyer|Cards?)|KRISFLYER UOB|Citibank Singapore|CITI REWARDS|Trust Bank Singapore|MariBank|MARI CREDIT CARD|HSBC|^DBS .+ CARD NO|(KRISFLYER|LADY'?S).* CARD/i.test(l[2])))
     no("This bank's statement has a layout I do not know.");
   return null;
 }

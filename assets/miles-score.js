@@ -5,8 +5,8 @@
    score() compares one month's rows across all the cards, sharing each card's monthly bonus cap. */
 (function (root) {
   "use strict";
-  const CARDS = { uobLadys: "uob-ladys", citiRewards: "citi-rewards", hsbcRevolution: "hsbc-revolution", krisflyerUob: "krisflyer-uob", trustFreedom: "trust-freedom" };
-  const FIVE = new Set(["uobLadys", "krisflyerUob", "trustFreedom"]);          // miles come in whole $5 blocks, the others in $1
+  const CARDS = { uobLadys: "uob-ladys", citiRewards: "citi-rewards", hsbcRevolution: "hsbc-revolution", krisflyerUob: "krisflyer-uob", trustFreedom: "trust-freedom", dbsWomansWorld: "dbs-womans-world", dbsAltitude: "dbs-altitude" };
+  const FIVE = new Set(["uobLadys", "krisflyerUob", "trustFreedom", "dbsWomansWorld", "dbsAltitude"]);          // miles come in whole $5 blocks, the others in $1
   const LADY = ["dining", "fashion", "transport", "travel", "entertainment"];  // the same order as the page's Lady's list
   const LADY_RATE = 4, BIG = 250, SINGLES = 5;                                  // a total this large that was one purchase cannot be split over two cards
   const r2 = n => Math.round(n * 100) / 100;
