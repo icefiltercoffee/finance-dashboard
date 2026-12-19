@@ -174,7 +174,7 @@ function loginPage(pinLength, status) {
   .gate{position:fixed; inset:0; z-index:100; display:flex; align-items:center; justify-content:center;
         background:var(--canvas); overflow:hidden; transition:opacity .7s ease, visibility .7s;}
   .gate::before{content:""; position:absolute; inset:0;
-    background:url('assets/background.jpg') center top / cover no-repeat, var(--canvas);}
+    background:url('assets/background.jpg?v=0b738c8') center top / cover no-repeat, var(--canvas);}
   .gate.hide{opacity:0; visibility:hidden;}
   .gate-card{position:relative; z-index:2; width:min(88vw,360px); text-align:center; color:var(--ink);
     padding:8px; margin:0 auto;}
@@ -306,7 +306,7 @@ export async function onRequest(context) {
   if (path === PUBLIC_ASSET_PATH && request.method === "GET") {
     const response = await context.next();
     const out = new Response(response.body, response);
-    out.headers.set("Cache-Control", "public, max-age=86400");
+    out.headers.set("Cache-Control", "public, no-cache"); // keep a copy, but always check for a newer one
     return out;
   }
 
