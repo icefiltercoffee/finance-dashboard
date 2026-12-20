@@ -40,7 +40,7 @@
   body{font-family:var(--sans); color:var(--ink); background:var(--canvas);
        -webkit-font-smoothing:antialiased; font-size:15px; line-height:1.5;}
   body::before{
-    content:''; position:fixed; inset:0; z-index:-1; pointer-events:none;
+    content:''; position:fixed; inset:0 0 auto; height:100vh; height:100lvh; z-index:-1; pointer-events:none; /* lvh: the picture holds still when a phone's browser bar hides */
     background: url('assets/background.jpg?v=6a06be74') center top / cover no-repeat, var(--canvas);
   }
   ::selection{background:var(--clay-soft);}
@@ -48,7 +48,23 @@
   /* ============ APP ============ */
   /* The gate styles moved to functions/_middleware.js, which now serves the
      PIN screen as its own document before this file is ever reachable. */
-  .app{display:block;}
+  .app{display:block; min-height:100vh; min-height:100svh;}
+
+  /* ============ OPENING ============ */
+  /* The background on its own with a few words, then the dashboard. Same opening as Brew Helper.
+     The words sit in the open sky, above the figure on the water. */
+  .hero{min-height:100vh; min-height:100svh; padding:20vh 18px 0; text-align:center; color:var(--ink);
+    text-shadow:0 1px 3px rgba(5,6,11,.6),0 0 18px rgba(5,6,11,.45);}
+  .hero .kick{font-size:12px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; margin-bottom:14px;}
+  .hero h1{font-family:var(--serif); font-weight:500; line-height:1.15; letter-spacing:-.01em; margin:0;
+    white-space:nowrap; font-size:min(4.3vw, max(2.6vw,4.6vh));} /* always one line, and inside the gap between the waves */
+  .hero .cue{margin-top:38px; display:flex; align-items:center; justify-content:center; gap:12px;
+    font-size:12.5px; letter-spacing:.08em; text-transform:uppercase;}
+  .hero .mouse{width:24px; height:38px; border:2px solid currentColor; border-radius:14px; position:relative; flex:none;}
+  .hero .mouse::after{content:""; position:absolute; left:50%; top:7px; width:3px; height:7px; border-radius:2px;
+    background:currentColor; transform:translateX(-50%); animation:hero-wheel 1.6s cubic-bezier(.22,1,.36,1) infinite;}
+  @media (max-height:500px){ .hero{padding-top:12vh;} .hero .kick{margin-bottom:6px;} .hero .cue{margin-top:16px;} .hero .mouse{transform:scale(.8);} }
+  @keyframes hero-wheel{0%{opacity:0;transform:translate(-50%,0)}30%{opacity:1}70%{opacity:1}100%{opacity:0;transform:translate(-50%,12px)}}
   .signout{border:0; background:none; padding:0; font:inherit; font-size:11.5px; color:var(--ink-faint);
     cursor:pointer; text-decoration:underline; text-underline-offset:2px;}
   .signout:hover{color:var(--clay-deep);}
@@ -505,6 +521,12 @@
 
 <!-- The PIN screen is served by functions/_middleware.js. Reaching this file at
      all means the session cookie already verified, so the app renders directly. -->
+
+<section class="hero" aria-label="Introduction">
+  <div class="kick">Finance</div>
+  <h1>&ldquo;If the oceans roar your greatness, so will I&rdquo;</h1>
+  <div class="cue"><span class="mouse"></span><span>Scroll to the numbers</span></div>
+</section>
 
 <div class="app" id="app"><div class="wrap" id="root"><div class="card pad">Loading…</div></div></div>
 <div class="tip" id="tip"></div>
