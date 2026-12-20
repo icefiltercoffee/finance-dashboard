@@ -58,8 +58,14 @@
     return out;
   }
 
+  /** The cards to compare in month k. Joseph's five, plus any other from its first saved statement on (Kimmee's DBS Woman's World), so earlier months are not
+   *  marked down for a card he did not have. Melissa's are the ones with a statement. parts: [{card, month}] */
+  const HIS = ["uobLadys", "citiRewards", "hsbcRevolution", "krisflyerUob", "trustFreedom"];
+  const owned = (parts, his, k) => Object.keys(CARDS).filter(id => his && HIS.includes(id) || parts.some(p => p.card === id && (!his || p.month <= k)));
+
   /** items: [{card, rows}] of one month. own: the cards the person holds. caps: {card: dollars}. lady: index of the Lady's bonus category, or null. win: windows().
-   *  earned + every miss = best, so each lost mile has a cause: "cap" (paid after the cap was full), "card" (another own card pays more), "round" (S$5 blocks or cents).
+   *  earned + every miss = best, so each lost mile has a cause: "cap" (paid after the cap was full), "card" (another own card pays more).
+   Miles lost only to S$5 blocks or cents are never a miss and never lower the score (Joseph, 20 Dec 2026).
    *  Misses are found one at a time, the most miles first, using only the cap room that was really left, so best never promises more than was possible. */
   function score(items, own, caps, lady, win) {
     const list = [];
@@ -90,8 +96,8 @@
     for (const g of buys) if (rate(g, g.card)[1] == null) lots.push({ g, d: g.s, mpd: rate(g, g.card)[0] });
 
     const add = (why, l, d, more, better, to) => {
-      const k = [why, l.g.c, l.g.card, better || "", l.mpd, to].join("|"), m = misses[k] = misses[k] || { why, cat: l.g.c, used: l.g.card, better: better || null, from: l.mpd, to, n: 0, spend: 0, dust: 0, miles: 0 };
-      const share = d / l.g.s; m.n += Math.max(1, Math.round(l.g.n * share)); m.spend += d; m.dust += (l.g.s - (l.g.card === "citiRewards" ? l.g.w : l.g.f)) * share; m.miles += more; by[l.g.card].lost += more; l.d -= d;
+      const k = [why, l.g.c, l.g.card, better || "", l.mpd, to].join("|"), m = misses[k] = misses[k] || { why, cat: l.g.c, used: l.g.card, better: better || null, from: l.mpd, to, n: 0, spend: 0, miles: 0 };
+      const share = d / l.g.s; m.n += Math.max(1, Math.round(l.g.n * share)); m.spend += d; m.miles += more; by[l.g.card].lost += more; l.d -= d;
     };
     for (const l of lots) {
       l.now = paid(l.g, l.g.card, l.mpd); const c = by[l.g.card] = by[l.g.card] || { earned: 0, lost: 0 }; c.earned += l.d * l.now;
@@ -100,23 +106,22 @@
     for (let turn = 0; turn < 500; turn++) {
       let top = null;
       for (const l of lots) if (l.d > 0.005) for (const id of own) if (id !== l.g.card) {
-        const [a, b] = rate(l.g, id), fits = b == null ? l.d : Math.min(l.d, room[id]); if (fits <= 0.005) continue;
+        const [a, b] = rate(l.g, id), fits = b == null ? l.d : Math.min(l.d, room[id]); if (fits <= 0.005 || !l.past && a <= l.mpd + 1e-6) continue;
         const whole = l.g.one && !l.past, d = whole ? l.d : fits, each = (fits * paid(l.g, id, a) + (d - fits) * paid(l.g, id, b || 0)) / d - l.now;
-        if (each > Math.max(0, l.mpd - l.now) + 1e-6 && (!top || each > top.each + 1e-9)) top = { l, id, each, d, fits, a, capped: b != null };
+        if (each > 1e-6 && (!top || each > top.each + 1e-9)) top = { l, id, each, d, fits, a, capped: b != null };
       }
       if (!top) break;
       if (top.capped) room[top.id] -= top.fits;
-      add(top.l.past ? "cap" : top.a > top.l.mpd + 1e-6 ? "card" : "round", top.l, top.d, top.d * top.each, top.id, top.a);
+      add(top.l.past ? "cap" : "card", top.l, top.d, top.d * top.each, top.id, top.a);
     }
-    for (const l of lots) if (l.d > 0.005 && l.mpd - l.now > 1e-6) add("round", l, l.d, l.d * (l.mpd - l.now), null, l.mpd);
 
     const got = Object.values(by).reduce((t, c) => t + c.earned, 0), lost = Object.values(by).reduce((t, c) => t + c.lost, 0), pct = (a, b) => a + b > 0.5 ? Math.min(b >= 1 ? 99 : 100, Math.round(a / (a + b) * 100)) : null;
-    const all = Object.values(misses).filter(m => m.miles > 0.5).sort((a, b) => b.miles - a.miles).map(m => ({ ...m, spend: r2(m.spend), dust: r2(m.dust), miles: Math.round(m.miles) }));
-    const causes = { cap: 0, card: 0, round: 0 }; for (const m of Object.values(misses)) causes[m.why] += m.miles; for (const k in causes) causes[k] = Math.round(causes[k]);
+    const all = Object.values(misses).filter(m => m.miles > 0.5).sort((a, b) => b.miles - a.miles).map(m => ({ ...m, spend: r2(m.spend), miles: Math.round(m.miles) }));
+    const causes = { cap: 0, card: 0 }; for (const m of Object.values(misses)) causes[m.why] += m.miles; for (const k in causes) causes[k] = Math.round(causes[k]);
     return { earned: Math.round(got), best: Math.round(got + lost), pct: pct(got, lost), spend: r2(buys.reduce((t, g) => t + g.s, 0)), cards: [...new Set(buys.map(g => g.card))], causes, misses: all,
       by: Object.fromEntries(Object.entries(by).map(([id, c]) => [id, { earned: Math.round(c.earned), best: Math.round(c.earned + c.lost), pct: pct(c.earned, c.lost) }])) };
   }
 
-  const api = { CARDS, LADY, rows, ladyCats, windows, score };
+  const api = { CARDS, LADY, rows, ladyCats, windows, owned, score };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.MilesScore = api;
 })(typeof window === "undefined" ? globalThis : window);
