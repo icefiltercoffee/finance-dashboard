@@ -392,46 +392,56 @@
   .tip .tt{font-weight:600; margin-bottom:3px;}
   .tip .td{opacity:.8;}
 
-  /* Credit cards (Joseph's and Melissa's tabs). The track fills with the share of the bonus cap used. */
-  .ccards{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px;}
-  @media (max-width:1180px){ .ccards{grid-template-columns:repeat(2,minmax(0,1fr));} }
-  @media (max-width:620px){ .ccards{grid-template-columns:minmax(0,1fr);} }
-  .ccard{background:var(--paper-2); border:1px solid var(--line); border-radius:var(--r-sm); padding:14px;
-    display:flex; flex-direction:column; gap:12px; animation:rise .42s cubic-bezier(.22,1,.36,1) both;}
-  .ccard .pic{aspect-ratio:1.586; border-radius:12px; overflow:hidden; background:var(--paper);
-    box-shadow:var(--shadow);}
+  /* Credit cards, the same on all three tabs: two figures, the missed miles, then a tile for each card that leads with what to do. */
+  #p-cards .sec-head .hint{font-size:14px; color:var(--ink-soft);}
+  #p-cards .sec-head{margin-bottom:18px;}
+  #p-cards .track{height:6px; border-radius:3px; background:var(--line); overflow:hidden;}
+  #p-cards .track i{display:block; height:100%; background:var(--pine); transform-origin:left; transition:transform .4s cubic-bezier(.22,1,.36,1);}
+  #p-cards .track i.warn{background:var(--caramel);} #p-cards .track i.no{background:var(--neg);}
+  .cc-stats{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 40px;}
+  .cc-stat h3,.cc-h{font-size:15px; font-weight:600; margin:0; color:var(--ink);}
+  .cc-stat .n{font-family:var(--serif); font-size:44px; font-weight:500; line-height:1.15; margin:2px 0 8px; font-variant-numeric:tabular-nums;}
+  .cc-stat p{font-size:15px; line-height:1.55; color:var(--ink-soft); margin:10px 0 0; text-wrap:pretty;} .cc-stat p b{color:var(--ink); font-weight:600; font-variant-numeric:tabular-nums;}
+  .cc-stat .who{display:flex; flex-wrap:wrap; gap:4px 22px; margin-top:6px;}
+  .cc-h{margin:30px 0 10px;}
+  .cc-note{font-size:14px; line-height:1.55; color:var(--ink-soft); margin:14px 0 0; max-width:78ch;}
+  .cc-miss{margin:0; padding:0; list-style:none;}
+  .cc-miss li{display:grid; grid-template-columns:minmax(0,1fr) 92px; align-items:baseline; gap:20px; padding:12px 0; border-top:1px solid var(--line); font-size:15px; line-height:1.5;}
+  .cc-miss div{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:2px 40px; min-width:0;} .cc-miss b{font-weight:500;} .cc-miss span{color:var(--ink-soft);}
+  .cc-miss strong{text-align:right; font-weight:600; white-space:nowrap; font-variant-numeric:tabular-nums;} .cc-miss small{font-size:13px; font-weight:400; color:var(--ink-soft);}
+  .ccards{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; align-items:start;}
+  @media (max-width:1380px){ .ccards{grid-template-columns:repeat(2,minmax(0,1fr));} }
+  @media (max-width:720px){ .ccards,.cc-stats{grid-template-columns:minmax(0,1fr);} .cc-stats{gap:26px;} .cc-miss div{grid-template-columns:minmax(0,1fr);} }
+  .ccard{position:relative; background:var(--paper-2); border:1px solid var(--line); border-radius:var(--r-sm); padding:14px; display:flex; flex-direction:column; gap:14px; min-width:0;}
+  .ccard .pic{aspect-ratio:2.2; border-radius:8px; overflow:hidden; background:var(--paper);}
   .ccard .pic img{width:100%; height:100%; object-fit:cover; display:block;}
-  .ccard .pic.face{display:flex; flex-direction:column; justify-content:space-between; padding:16px 18px;
-    background:linear-gradient(140deg,#262b45,#11131f 70%); border:1px solid var(--line);}
-  .ccard .pic.face .fb{font-family:var(--serif); font-size:20px; font-weight:500; letter-spacing:-.01em;}
-  .ccard .pic.face .fn{font-size:11px; color:var(--ink-faint); letter-spacing:.06em; text-transform:uppercase;}
   .ccard .ct{display:flex; align-items:baseline; justify-content:space-between; gap:10px;}
-  .ccard h3{font-family:var(--serif); font-weight:500; font-size:16px; margin:0; line-height:1.2;}
-  .ccard .iss{font-size:11.5px; color:var(--ink-faint);}
-  .ccard .cap-top{display:flex; justify-content:space-between; gap:10px; font-size:12px; color:var(--ink-faint);}
-  .ccard .cap-top b{color:var(--ink); font-weight:500; font-variant-numeric:tabular-nums; white-space:nowrap;}
-  .ccard .track{height:4px; border-radius:2px; background:var(--line); margin-top:7px; overflow:hidden;}
-  .ccard .track i{display:block; height:100%; background:var(--pine); transform-origin:left;
-    transition:transform .4s cubic-bezier(.22,1,.36,1);}
-  .ccard .fields{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px 12px; font-size:11.5px; color:var(--ink-faint);}
+  .ccard h3{font-family:var(--serif); font-weight:500; font-size:18px; margin:0; line-height:1.2;}
+  .ccard .iss{font-size:13px; color:var(--ink-soft); white-space:nowrap;}
+  .ccard .now{display:flex; flex-direction:column; gap:14px;}
+  .ccard .say{min-height:66px;} .ccard .say b{display:block; font-size:16px; font-weight:600; line-height:1.35; color:var(--ink);} .ccard .say span{display:block; font-size:14px; line-height:1.45; color:var(--ink-soft); margin-top:2px;}
+  .ccard .say.go b{color:#7cc9a2;} .ccard .say.wait b{color:var(--caramel);}
+  .ccard .use{min-height:64px; font-size:14px;} .ccard .use>div:first-child{display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 10px; color:var(--ink-soft); margin-bottom:8px;}
+  .ccard .use b{font-weight:600; color:var(--ink); font-variant-numeric:tabular-nums;} .ccard .use p{font-size:13px; line-height:1.45; color:var(--neg); margin:8px 0 0;}
+  @media (max-width:720px){ .ccard .say,.ccard .use{min-height:0;} }
+  .ccard .when{margin:0; font-size:14px;} .ccard .when div{display:flex; justify-content:space-between; gap:12px; padding:8px 0; border-top:1px solid var(--line);}
+  .ccard .when dt{color:var(--ink-soft); white-space:nowrap;} .ccard .when dd{margin:0; color:var(--ink); text-align:right; font-variant-numeric:tabular-nums;}
+  .ccard details{border-top:1px solid var(--line);} .ccard summary{cursor:pointer; padding:12px 0; min-height:44px; margin-bottom:-12px; font-size:14px; color:var(--ink-soft);} .ccard summary:hover{color:var(--ink);}
+  .ccard summary:focus-visible{outline:2px solid var(--clay); outline-offset:3px; border-radius:4px;}
+  .ccard .more{padding-top:14px;} .ccard .more p{font-size:14px; line-height:1.5; color:var(--ink-soft); margin:0; padding:8px 0; border-top:1px solid var(--line);}
+  .ccard .sr{position:absolute; margin:0; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);}
+  .ccard .fields{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px 12px; font-size:13px; color:var(--ink-soft);} .ccard details .fields{margin-top:10px;}
   .ccard .fields label{display:flex; flex-direction:column; gap:4px; min-width:0;}
   .ccard .fields label.wide{grid-column:1/-1;}
-  .ccard .fields select{flex:1; min-width:0; border:0; background:none; outline:none; font:inherit; font-size:13.5px; color:var(--ink); padding:8px 0;}
-  .ccard .track i.warn{background:var(--caramel);} .ccard .track i.no{background:var(--neg);}
-  .ccard .big{font-family:var(--serif); font-size:24px; font-weight:500; line-height:1.15; color:var(--ink); font-variant-numeric:tabular-nums;}
-  .ccard .big small{font-family:var(--sans,inherit); font-size:12.5px; font-weight:400; color:var(--ink-faint);}
+  .ccard .fields select{flex:1; min-width:0; border:0; background:none; outline:none; font:inherit; font-size:16px; color:var(--ink); padding:8px 0;}
   .hab-line{font-size:14px; color:var(--ink); line-height:1.6; margin:0 0 4px; max-width:78ch;}
   .hab-note{font-size:12px; color:var(--ink-faint); line-height:1.6; margin:8px 0 0;}
-  .ms-h{font-size:13px; font-weight:600; margin:16px 0 4px; color:var(--ink);}
   .hab-t{width:100%; border-collapse:collapse; margin-top:10px; font-size:13px;}
   .hab-t th,.hab-t td{padding:7px 8px; border-bottom:1px solid var(--line-soft); text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap;}
   .hab-t th{font-weight:500; color:var(--ink-faint); font-size:12px;} .hab-t th small{display:block; font-weight:400; text-transform:none; letter-spacing:0;}
   @media (max-width:620px){ .hab-t th small{white-space:normal; font-size:10.5px;} .hab-t th,.hab-t td{padding:7px 4px;} .hab-t th:last-child,.hab-t td:last-child{padding-right:0;} }
   .hab-t th:first-child,.hab-t td:first-child{text-align:left; padding-left:0; white-space:normal;}
   .hab-t tr.sum td{font-weight:600; border-bottom:0;}
-  .ms{margin:0 0 14px; padding:0 0 12px; border-bottom:1px solid var(--line-soft);}
-  .ms .big{font-family:var(--serif); font-size:30px; font-weight:500; line-height:1.15; font-variant-numeric:tabular-nums;} .ms .big small{font-family:var(--sans); font-size:13px; font-weight:400; color:var(--ink-soft);}
-  .ms ul{margin:8px 0 0; padding:0; list-style:none; font-size:13px; color:var(--ink-soft);} .ms li{display:flex; justify-content:space-between; gap:14px; padding:6px 0;} .ms li b{color:var(--ink); font-weight:500; white-space:nowrap; font-variant-numeric:tabular-nums;}
   .rep{width:min(640px,calc(100vw - 24px)); max-height:calc(100dvh - 32px); overflow:auto; overscroll-behavior:contain; padding:22px clamp(16px,4vw,28px) 24px; border:1px solid var(--line); border-radius:var(--r); background:var(--paper); color:var(--ink); box-shadow:var(--shadow-lg);}
   .rep::backdrop{background:none;}
   .rep header{display:flex; justify-content:space-between; align-items:flex-start; gap:12px;} .rep h2{font-family:var(--serif); font-size:21px; font-weight:500; margin:0;} .rep h3{font-size:13px; font-weight:600; margin:18px 0 4px;}
@@ -442,12 +452,8 @@
   .ccard .fields .in{display:flex; align-items:center; gap:6px; background:var(--paper); border:1px solid var(--line);
     border-radius:var(--r-sm); padding:0 10px; color:var(--ink-faint); font-size:12.5px;}
   .ccard .fields .in:focus-within{border-color:var(--clay); box-shadow:0 0 0 3px var(--clay-soft);}
-  .ccard .fields input{flex:1; min-width:0; width:100%; border:0; background:none; outline:none; font:inherit; font-size:13.5px;
+  .ccard .fields input{flex:1; min-width:0; width:100%; border:0; background:none; outline:none; font:inherit; font-size:16px;
     color:var(--ink); padding:8px 0; font-variant-numeric:tabular-nums;}
-  .ccard .note{font-size:11px; color:var(--ink-faint); line-height:1.45;}
-  .ccard .when{margin:0; font-size:12.5px; border-top:1px solid var(--line);} .ccard .when div{display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-bottom:1px solid var(--line);}
-  .ccard .when dt{color:var(--ink-faint); white-space:nowrap;} .ccard .when dd{margin:0; color:var(--ink); text-align:right; font-variant-numeric:tabular-nums;} .ccard .safe{font-size:12.5px; line-height:1.5; color:var(--ink-soft);} .ccard .safe b{font-weight:600; color:var(--ink);}
-  .ms li span small{display:block; font-size:12.5px; color:var(--ink-faint); line-height:1.5; margin-top:2px;} .ms li span{color:var(--ink);}
 
   /* Spending habits on Joseph's tab: Miles Pilot's engine (2026-10-18). */
   .mp-status{font-size:12px; color:var(--ink-soft); line-height:1.7; margin-bottom:6px;}
@@ -1157,7 +1163,8 @@ function combinedSkeleton(){
         <div class="card pad" id="p-fill"></div>
       </div>
       <div class="stack" id="p-ledger"></div>
-      <div class="card pad" style="margin-top:14px" id="p-insight"></div>`;
+      <div class="card pad" style="margin-top:14px" id="p-insight"></div>
+      <div class="card pad" style="margin-top:14px" id="p-cards"></div>`;
 }
 
 function mountPerson(id){
@@ -2250,22 +2257,47 @@ function milesMonth(who,k){
   const lady=who==="joseph"?0:ccGet("uobLadys","cat",who), got=MilesScore.score(all.filter(p=>p.miles).map(p=>({card:p.card,rows:p.miles})),own,caps,lady,MilesScore.windows(savedParts(who),lady,k));
   return {got,old:[...new Set(all.filter(p=>!p.miles&&p.count).map(p=>p.card))],any:all.length>0};
 }
-function milesScoreHtml(who,k){
-  const m=milesMonth(who,k), mon=miLong(parseWhen(k)), your=who==="joseph"?"your":"her", you=who==="joseph"?"You":"She"; if(!m) return "";
-  if(m.got&&who==="melissa"&&m.got.cards.includes("uobLadys")&&!ladyCat(who)) return `<div class="ms"><div class="big"><small>No miles score yet</small></div><p class="hab-note" style="margin-top:4px">Choose her UOB Lady's bonus category below first.</p></div>`;
-  if(!m.got) return `<div class="ms"><div class="big"><small>No miles score for ${mon}</small></div><p class="hab-note" style="margin-top:4px">${m.any
-    ?`Statements saved so far kept only totals, and the score needs each purchase. Upload ${your} ${mon} statements again to see it, or it starts with the next ones.`:"No miles card statement for this month yet."}</p></div>`;
-  const g=m.got, all=missLines(who,k,g.misses), top=all.filter(x=>x.miles>=10).slice(0,6), small=all.filter(x=>!top.includes(x)).reduce((t,x)=>t+x.miles,0);
-  const gaps=g.cards.map(id=>[id,covered(who,id,k)]).filter(([,v])=>v.is==="part").map(([id,v])=>`${cardName(id)} ${v.words}`);
-  const past=[3,2,1,0].map(n=>keyOf(parseWhen(k)-n)).map(x=>[x,milesMonth(who,x).got]).filter(([,x])=>x&&x.pct!=null);
-  return `<div class="ms"><div class="big">${g.pct==null?"–":g.pct+"%"} <small>miles score, ${mon}</small></div>
-    <p class="hab-line" style="margin-top:4px">${you} earned about <b>${nf(g.earned)}</b> miles. The same spending on the best of ${your} cards would have earned <b>${nf(g.best)}</b>.${all.length?"":" Nothing was missed."}</p>
-    ${all.length?`<h3 class="ms-h">Miles ${you.toLowerCase()} could have earned</h3><ul aria-label="Where miles were lost">${top.map(x=>`<li><span>${esc(x.what)}<small>${esc(x.fix)}</small></span><b>${nf(x.miles)} mile${Math.round(x.miles)===1?"":"s"}</b></li>`).join("")}${
-      small>=1?`<li><span>${top.length?"Smaller misses":"Small misses only"}</span><b>${nf(small)} miles</b></li>`:""}</ul>`:""}
-    ${past.length>1?`<table class="hab-t"><thead><tr><th scope="col">Miles lost</th>${past.map(([x])=>`<th scope="col">${MONFULL[miM(parseWhen(x))].slice(0,3)}</th>`).join("")}</tr></thead><tbody>
-      ${[["Paid after the cap was full","cap"],["Wrong card","card"]].map(([t,w])=>`<tr><td>${t}</td>${past.map(([,x])=>`<td>${x.causes[w]?nf(x.causes[w]):"–"}</td>`).join("")}</tr>`).join("")}
-      <tr class="sum"><td>Score</td>${past.map(([,x])=>`<td>${x.pct}%</td>`).join("")}</tr></tbody></table>`:""}
-    ${m.old.length||gaps.length?`<p class="hab-note">${[m.old.length?`Not in the score: ${m.old.map(cardName).join(" and ")}, saved before it existed.`:"",gaps.length?`Part of the month only: ${gaps.join(", ")}.`:""].filter(Boolean).map(esc).join(" ")}</p>`:""}</div>`;
+/** The people a tab is about. Combined is both of them. */
+const peopleOf=who=>who==="combined"?["joseph","melissa"]:[who];
+/** The cards a person's tab shows: those with a bonus cap first, so the ones that need a decision lead. */
+function cardsOf(who){
+  const mine=new Set(savedParts(who).map(p=>p.card)), list=who==="joseph"?CARDS:CARDS.filter(c=>mine.has(c.id));
+  return [...list.filter(c=>c.cap),...list.filter(c=>!c.cap)];
+}
+/** One person's score for the month, or why there is none. */
+function scoreOf(who,k){
+  const m=milesMonth(who,k), mon=miLong(parseWhen(k)), his=who==="joseph"; if(!m) return {};
+  if(m.got&&!his&&m.got.cards.includes("uobLadys")&&!ladyCat(who)) return {why:"Choose her UOB Lady's bonus category below first."};
+  if(!m.got) return {why:m.any?`The ${mon} statements saved so far kept only totals. Upload ${his?"your":"her"} ${mon} statements again to see it.`:"No miles card statement for this month yet."};
+  const gaps=m.got.cards.map(id=>[id,covered(who,id,k)]).filter(([,v])=>v.is==="part").map(([id,v])=>`${cardName(id)} ${v.words}`);
+  return {got:m.got,note:[m.old.length?`Not in the score: ${m.old.map(cardName).join(" and ")}, saved before it existed.`:"",gaps.length?`Part of the month only: ${gaps.join(", ")}.`:""].filter(Boolean).join(" ")};
+}
+/** The top of the section, the same on all three tabs: the score, the caps, then where miles were missed. */
+function ccHeadHtml(view,k){
+  const both=view==="combined", his=view==="joseph", who=peopleOf(view), mon=miLong(parseWhen(k));
+  const all=who.map(w=>({w,s:scoreOf(w,k),c:capTotal(w,k)})), scored=all.filter(x=>x.s.got&&x.s.got.pct!=null);
+  const sum=(list,f)=>list.reduce((t,x)=>t+f(x),0), name=w=>PERSON_LABEL[w];
+  const earned=sum(scored,x=>x.s.got.earned), best=sum(scored,x=>x.s.got.best);
+  const pct=!scored.length?null:both?Math.min(best-earned>=1?99:100,Math.round(earned/best*100)):scored[0].s.got.pct;
+  const used=sum(all,x=>x.c.used), cap=sum(all,x=>x.c.cap), capPct=cap?Math.round(used/cap*100):null, most=all.some(x=>x.c.most);
+  const each=f=>both?`<p class="who">${all.map(x=>`<span>${name(x.w)} <b>${f(x)}</b></span>`).join("")}</p>`:"";
+  const stat=(h,n,text,people)=>`<div class="cc-stat"><h3>${h}</h3><div class="n">${n==null?"–":n+"%"}</div>
+    <div class="track" aria-hidden="true"><i style="transform:scaleX(${(n||0)/100})"></i></div><p>${text}</p>${people}</div>`;
+  const out=all.filter(x=>x.c.out.length).map(x=>(both?name(x.w)+"'s ":"")+x.c.out.join(" and "));
+  const notes=all.filter(x=>x.s.note||both&&x.s.why).map(x=>(both?name(x.w)+": ":"")+(x.s.note||x.s.why));
+  const miss=all.filter(x=>x.s.got).flatMap(x=>missLines(x.w,k,x.s.got.misses).map(m=>({...m,w:x.w}))).sort((a,b)=>b.miles-a.miles);
+  const top=miss.filter(x=>x.miles>=10).slice(0,6), small=sum(miss.filter(x=>!top.includes(x)),x=>x.miles);
+  const row=(a,b,n)=>`<li><div><b>${a}</b>${b?`<span>${b}</span>`:""}</div><strong>${nf(n)} <small>mile${Math.round(n)===1?"":"s"}</small></strong></li>`;
+  return `<div class="cc-stats">
+      ${stat("Miles score",pct,scored.length?`${both?"You both":his?"You":"She"} earned <b>${nf(earned)}</b> of the <b>${nf(best)}</b> miles possible on ${both?"your own cards":his?"your cards":"her cards"}.`
+        :esc(both?`No miles score for ${mon} yet.`:all[0].s.why||`No miles score for ${mon} yet.`),each(x=>x.s.got&&x.s.got.pct!=null?x.s.got.pct+"%":"no score"))}
+      ${stat("Bonus cap used",capPct,cap?`${most?"Up to ":""}<b>S$${nf(used)}</b> of the <b>S$${nf(cap)}</b> that can earn bonus miles. Unused cap does not lower the score.${out.length?` Not counted: ${esc(out.join(", "))}.`:""}`
+        :`No bonus cap figures for ${mon} yet.`,each(x=>x.c.cap?Math.round(x.c.used/x.c.cap*100)+"%":"no figure"))}
+    </div>
+    ${notes.length?`<p class="cc-note">${esc(notes.join(" "))}</p>`:""}
+    ${miss.length?`<h3 class="cc-h">Miles ${both?"you both":his?"you":"she"} could have earned</h3><ul class="cc-miss">${
+      top.map(x=>row((both?name(x.w)+": ":"")+esc(x.what),esc(x.fix),x.miles)).join("")}${small>=1?row(top.length?"Smaller misses":"Small misses only","",small):""}</ul>`
+      :scored.length?`<p class="cc-note">Nothing was missed.</p>`:""}`;
 }
 /** Each cause in words: what happened, and what to do next time. */
 function missLines(who,k,misses){
@@ -2277,21 +2309,11 @@ function missLines(who,k,misses){
   return Object.values(out).sort((a,b)=>b.miles-a.miles).map(x=>{
     const used=cardName(x.used), better=x.better&&cardName(x.better), sum=x.spend<100?money2(x.spend):nf(x.spend);
     if(x.why==="cap") return {miles:x.miles, what:`S$${sum} on ${used}, after its monthly cap was full`,
-      fix:`It earned ${mpd(x.from)} miles a dollar instead of ${mpd(x.to)}. ${better?`Once the cap is full, pay with ${better}.`:`Paying from ${resetText(who,x.used,k)}, when the cap renewed, would have earned the full rate.`}`};
-    return {miles:x.miles, what:`S$${sum} of ${x.cat} on ${used}`, fix:`${better} earns ${mpd(x.to)} miles a dollar on this. ${used} earns ${x.from?mpd(x.from):"none"}.`};
+      fix:`${better?`Once the cap is full, use ${better}`:`If paid from ${resetText(who,x.used,k)}, after the cap renewed`}: ${mpd(x.to)} miles a dollar, not ${mpd(x.from)}.`};
+    return {miles:x.miles, what:`S$${sum} of ${x.cat} on ${used}`, fix:`Use ${better}: ${mpd(x.to)} miles a dollar, not ${x.from?mpd(x.from):"0"}.`};
   });
 }
 const money2=n=>n.toLocaleString("en-SG",{minimumFractionDigits:2,maximumFractionDigits:2});
-/** Trust or Mari for a purchase no bonus card fits, in cents. Trust: 1.3 miles on full S$5 blocks, a mile at 2 cents (Miles Pilot's figure). Mari: 1.5% of each purchase to the nearest cent (its terms of 21 Sep 2026). */
-const smallPay=s=>({trust:Math.floor(s/5)*13, mari:Math.round(s*1.5)});
-function smallBuysHtml(who){
-  if(who!=="joseph") return "";
-  return `<div class="ms"><h3 class="ms-h">Small purchases: Trust or Mari?</h3>
-    <p class="hab-line">When no bonus card fits: <b>under S$5, use Mari. From S$5, use Trust.</b> The exception is about S$9 to S$9.99, where Mari pays a cent or two more.</p>
-    <p class="hab-line">Trust gives 1.3 miles a dollar on full S$5 blocks only, with a mile counted as 2 cents. Mari gives 1.5% cashback on the exact amount.</p>
-    <table class="hab-t"><thead><tr><th scope="col">You spend</th><th scope="col">Trust pays</th><th scope="col">Mari pays</th><th scope="col">Better</th></tr></thead><tbody>${
-      [4,6,9.5,12,20].map(s=>{const p=smallPay(s); return `<tr><td>S$${money2(s)}</td><td>${p.trust}¢</td><td>${p.mari}¢</td><td>${p.trust>p.mari?"Trust":"Mari"}</td></tr>`;}).join("")}</tbody></table></div>`;
-}
 /** The first day of the cap month after k. Citi's is the day after its statement. */
 function resetText(who,id,k){
   const on=byStatement(id)&&savedParts(who).filter(p=>p.card===id&&p.on&&statementMonth(p.on)===k).map(p=>p.on)[0];
@@ -2322,31 +2344,37 @@ function payBy(who,c,on){
   if(!c.pay||who!=="joseph") return null;
   for(let i=parseWhen(on.slice(0,7));;i++){const end=+dayBack(keyOf(i+1)+"-01",1).slice(8), d=keyOf(i)+"-"+String(Math.min(c.pay,end)).padStart(2,"0"); if(d>dayBack(on,-9)) return d;}
 }
-function ccDatesHtml(who,c,k){
-  const today=todaySG(), d=stmtDates(who,c), rows=[], g=milesMonth(who,k)?.got?.by[c.id]; let safe="", verdict="";
+/** {say: what to do now, rows: the four facts every card shows, more: the rest}. */
+function ccFacts(who,c,k){
+  const today=todaySG(), d=stmtDates(who,c), g=milesMonth(who,k)?.got?.by[c.id], more=[]; let say=null, renews="No cap", rule="";
   if(c.cap){
-    const cap=ccGet(c.id,"lim",who)??c.cap, by=byStatement(c.id), reset=by?d&&dayBack(d.next,-1):keyOf(parseWhen(today.slice(0,7))+1)+"-01";
+    const cap=ccGet(c.id,"lim",who)??c.cap, by=byStatement(c.id), reset=by?d&&dayBack(d.next,-1):keyOf(parseWhen(today.slice(0,7))+1)+"-01"; renews="Needs the statement day";
     if(reset){
       const days=Math.round((new Date(reset)-new Date(today))/864e5), run=by?statementMonth(d.next):today.slice(0,7), u=capUse(who,c,run), v=covered(who,c.id,run);
-      rows.push(["Cap renews",by?`About the ${ordinal(+reset.slice(8))} of every month`:"1st of every month"],["Next renewal",`${by?"about ":""}${dayLong(reset)}, in ${days} day${days===1?"":"s"}`]);
-      if(u.spent!=null) rows.push(["Cap left until then",`S$${nf(Math.max(0,cap-u.spent))}${v.is==="part"?`, known ${v.words}`:""}`]);
-      else if(!u.why&&!noStmt(who,c)) rows.push(["Cap left until then","Not known until its statement"]);
-      const from=dayText(dayBack(reset,c.id==="hsbcRevolution"||c.id==="uobLadys"?0:-1)), a=dayBack(reset,3), z=dayBack(reset,1);
-      const last=dayBack(reset,4), seen=u.spent!=null&&v.is==="part"?v.words.replace("up to ",""):"", first=c.id==="dbsWomansWorld"&&today.slice(8)==="01";
-      verdict=by?"":first?`Wait until tomorrow to pay.`:u.spent!=null&&u.spent>=cap-.5?`Do not pay now. This month's cap is full. Pay from ${from}.`
-        :today>last?`Do not pay now. It is too close to the end of the month. Pay from ${from}.`
-        :u.spent!=null?`You can pay up to S$${nf(cap-u.spent)} by ${dayText(last)}${seen?`, if nothing was charged since ${seen}`:""}.`:noStmt(who,c)?`You can pay up to S$${nf(cap)} by ${dayText(last)}, if nothing was charged this month.`:`Check the bank's app before you pay. This month's spending is not known yet.`;
-      safe=by?`For the next S$${nf(cap)}, pay from ${dayText(dayBack(reset,-2))}. The statement can come a day late.`
-        :`The cap renews on the 1st, not on the statement day. It takes S$${nf(cap)} a month in total. Never pay from ${+a.slice(8)} to ${dayText(z)}, because ${c.id==="dbsWomansWorld"?"the shop can send it late":"it can post late"} and use up the next month's cap.`;
+      renews=`${by?"about ":""}${dayText(reset)}, in ${days} day${days===1?"":"s"}`;
+      if(u.spent!=null) more.push(["Cap left now",`S$${nf(Math.max(0,cap-u.spent))}${v.is==="part"?`, known ${v.words}`:""}`]);
+      else if(!u.why&&!noStmt(who,c)) more.push(["Cap left now","Not known until its statement"]);
+      const from=dayText(dayBack(reset,c.id==="hsbcRevolution"||c.id==="uobLadys"?0:-1)), a=dayBack(reset,3), z=dayBack(reset,1), last=dayBack(reset,4);
+      const seen=u.spent!=null&&v.is==="part"?v.words.replace("up to ",""):"", first=c.id==="dbsWomansWorld"&&today.slice(8)==="01";
+      say=by?["",`Pay from ${dayText(dayBack(reset,-2))} for the next S$${nf(cap)}`,"The statement can come a day late."]
+        :first?["wait","Wait until tomorrow to pay","Today can still count towards last month."]
+        :u.spent!=null&&u.spent>=cap-.5?["wait",`Wait. Pay from ${from}`,"This month's cap is full."]
+        :today>last?["wait",`Wait. Pay from ${from}`,"It is too close to the end of the month."]
+        :u.spent!=null?["go",`You can pay up to S$${nf(cap-u.spent)}`,`By ${dayText(last)}${seen?`, if nothing was charged since ${seen}`:""}.`]
+        :noStmt(who,c)?["go",`You can pay up to S$${nf(cap)}`,`By ${dayText(last)}, if nothing was charged this month.`]
+        :["wait","Check the bank's app first","This month's spending is not known yet."];
+      rule=by?"":`The cap renews on the 1st, not on the statement day. It takes S$${nf(cap)} a month in total. Never pay from ${+a.slice(8)} to ${dayText(z)}, because ${c.id==="dbsWomansWorld"?"the shop can send it late":"it can post late"} and use up the next month's cap.`;
     }
-  }
-  if(d) rows.push(["Statement",`${d.known?"":"about "}${dayText(d.out)}, next about ${dayText(d.next)}`]);
-  if(d){ let p=payBy(who,c,d.out), about=d.known?"":"about "; if(p&&p<today){p=payBy(who,c,d.next); about=c.after?"about ":"";}
-    rows.push(["Pay by",p?about+dayLong(p):"See the statement"]); }
-  if(g&&g.pct!=null) rows.push([`Miles score, ${MONFULL[miM(parseWhen(k))].slice(0,3)}`,`${g.pct}%, ${nf(g.earned)} of ${nf(g.best)}`]);
-  rows.push(["How it counts",c.counts]);
-  return (rows.length?`<dl class="when">${rows.map(([a,b])=>`<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join("")}</dl>`:"")+(safe?`<div class="safe" style="margin-top:10px">${verdict?`<b>${esc(verdict)}</b> `:""}${esc(safe)}</div>`:"");
+  } else say=["","No bonus cap",c.counts];
+  let pay="See the statement";
+  if(d){ let p=payBy(who,c,d.out), about=d.known?"":"about "; if(p&&p<today){p=payBy(who,c,d.next); about=c.after?"about ":"";} if(p) pay=about+dayLong(p); }
+  if(d) more.unshift(["Next statement",`about ${dayText(d.next)}`]);
+  if(g&&g.pct!=null) more.push(["Miles earned",`${nf(g.earned)} of ${nf(g.best)} possible`]);
+  if(c.cap) more.push(["How it counts",c.counts]);
+  return {say,rule,more,rows:[["Pay by",pay],["Cap renews",renews],["Last statement",d?(d.known?"":"about ")+dayText(d.out):"Not known"],
+    [`Miles score, ${MONFULL[miM(parseWhen(k))].slice(0,3)}`,c.id==="mari"?"Pays cashback":g&&g.pct!=null?g.pct+"%":"–"]]};
 }
+const ccRows=rows=>`<dl class="when">${rows.map(([a,b])=>`<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join("")}</dl>`;
 /* UOB Lady's bonus category. Joseph's is Food & Drinks; Melissa picks hers on the tile. */
 const LADY=["Food & Drinks","Shopping","Transport","Travel","Miscellaneous"], LADY_SAYS=["Dining","Fashion or beauty","Transport","Travel","Entertainment"];
 const ladyCat=who=>who==="joseph"?LADY[0]:LADY[ccGet("uobLadys","cat",who)]||null;
@@ -2383,74 +2411,80 @@ function lastKnown(who,c,k){
   for(let i=parseWhen(k);i>parseWhen(k)-12;i--) if(capUse(who,c,keyOf(i)).spent!=null) return keyOf(i);
   return k;
 }
-function ccCapHtml(who,c,k){
-  const cap=ccGet(c.id,"lim",who)??c.cap??null;
-  if(noStmt(who,c)) return c.cap?`<div class="big">S$${nf(cap)} <small>cap each month</small></div>`:`<div class="big"><small>No bonus cap</small></div>`;
+/** The month's use of a card: {label, figure, share, tone, warn, notes}. share is null when the card has no cap. */
+function ccUse(who,c,k){
+  const cap=ccGet(c.id,"lim",who)??c.cap??null, month=x=>MONFULL[miM(parseWhen(x))];
+  if(noStmt(who,c)) return {label:month(k),figure:"No statement yet",share:c.cap?0:null,notes:[]};
   if(!c.cap){
-    const here=savedParts(who).filter(p=>p.card===c.id&&p.month===k), spent=here.reduce((t,p)=>t+p.total,0), note=capNote(who,c,k,spent>0), mon=MONFULL[miM(parseWhen(k))];
+    const here=savedParts(who).filter(p=>p.card===c.id&&p.month===k), spent=here.reduce((t,p)=>t+p.total,0), note=capNote(who,c,k,spent>0);
     if(c.id==="mari"&&here.length){
       const told=here.every(p=>p.back!=null), back=told?here.reduce((t,p)=>t+p.back,0):here.reduce((t,p)=>t+Math.max(0,p.total-(p.cats.Transport||0))*.015,0);
-      return `<div class="big">${told?"":"<small>about</small> "}${fmt(back,{cents:true})} <small>cashback</small></div>
-        <div class="note" style="margin-top:6px">${esc([`S$${nf(spent)} spent in ${mon}.`,told?"":"Worked out at 1.5%, without transport.",note].filter(Boolean).join(" "))}</div>`;
+      return {label:`Cashback in ${month(k)}`,figure:`${told?"":"about "}${fmt(back,{cents:true})}`,share:null,notes:[`S$${nf(spent)} spent.`,told?"":"Worked out at 1.5%, without transport.",note]};
     }
-    return `<div class="big">${spent?`S$${nf(spent)} <small>spent in ${mon}</small>`:`<small>Nothing recorded for ${mon}</small>`}</div>
-      <div class="note" style="margin-top:6px">This card has no bonus cap. ${esc(note)}</div>`;
+    return {label:`Spent in ${month(k)}`,figure:spent?`S$${nf(spent)}`:"Nothing recorded",share:null,notes:[note]};
   }
   const asked=k; k=lastKnown(who,c,k);
   const bonus=c.id==="uobLadys"?ladyCat(who):"Bonus";
   const rest=!bonus?0:savedParts(who).filter(p=>p.card===c.id&&p.cap&&p.cap[k]).reduce((t,p)=>t+Object.entries(p.cap[k]).filter(([w])=>w!==bonus).reduce((a,[,v])=>a+v,0),0);
-  const u=capUse(who,c,k), note=u.why||[capNote(who,c,k,u.spent!=null),k!==asked?capNote(who,c,asked,false):""].filter(Boolean).join(" ");
-  if(u.spent==null) return `<div class="big"><small>No figure yet</small></div><div class="track"><i style="transform:scaleX(0)"></i></div>
-    <div class="note" style="margin-top:6px">${esc(note)}</div>`;
+  const u=capUse(who,c,k), note=u.why?[u.why]:[capNote(who,c,k,u.spent!=null),k!==asked?capNote(who,c,asked,false):""];
+  if(u.spent==null) return {label:month(asked),figure:"No figure yet",share:0,notes:note};
   const used=Math.min(u.spent,cap), share=cap?used/cap:0, over=u.spent-cap;
-  const left=u.most?"This statement was saved before bonus spending was counted. Upload it again for the exact figure."
-    :over>=.5?`S$${nf(over)} was spent after the cap was full and earned the low rate. Once it is full, wait until it renews or use another card.`:cap-used>=.5?`S$${nf(cap-used)} of the cap was not used.`:"All of the cap was used.";
-  const low=rest>=.5?`S$${nf(rest)} was spent on things that earn no bonus, so it does not use the cap.`:"";
-  return `<div class="big">${u.most?"<small>up to</small> ":""}${Math.round(share*100)}% <small>of the cap used in ${MONFULL[miM(parseWhen(k))]}</small></div>
-    <div class="track"><i class="${over>=.5?"no":share>=.9?"warn":""}" style="transform:scaleX(${share})"></i></div>
-    <div class="cap-top" style="margin-top:7px"><span>${u.most?"Up to ":""}S$${nf(used)} of S$${nf(cap)}</span></div>
-    <div class="note" style="margin-top:4px">${esc([left,low,note].filter(Boolean).join(" "))}</div>`;
+  return {label:`Cap used, ${month(k).slice(0,3)}`,figure:`${u.most?"up to ":""}S$${nf(used)} of S$${nf(cap)}`,share,tone:over>=.5?"no":share>=.9?"warn":"",
+    warn:over>=.5?`S$${nf(over)} over the cap, at the low rate`:"",
+    notes:[u.most?"This statement was saved before bonus spending was counted. Upload it again for the exact figure.":"",
+      rest>=.5?`S$${nf(rest)} was spent on things that earn no bonus, so it does not use the cap.`:"",...note]};
 }
-/** One line for all the capped cards together. Cards without a figure are named, never counted as zero. */
-function capTotalHtml(who,cards,k){
+/** The part of a tile that changes when a box is typed in, above and inside Details. */
+function ccNowHtml(who,c,k){
+  const u=ccUse(who,c,k), f=ccFacts(who,c,k), s=f.say||["","Add the statement day","The cap follows the statement."];
+  return `<div class="say ${s[0]}"><b>${esc(s[1])}</b><span>${esc(s[2])}</span></div>
+    <div class="use"><div><span>${esc(u.label)}</span><b>${esc(u.figure)}</b></div>${
+      u.share==null?"":`<div class="track" aria-hidden="true"><i class="${u.tone||""}" style="transform:scaleX(${u.share})"></i></div>`}${u.warn?`<p>${esc(u.warn)}</p>`:""}</div>
+    ${ccRows(f.rows)}`;
+}
+function ccMoreHtml(who,c,k){
+  const f=ccFacts(who,c,k), notes=[f.rule,ccUse(who,c,k).notes.filter(Boolean).join(" ")].filter(Boolean);
+  return (f.more.length?ccRows(f.more):"")+notes.map(x=>`<p>${esc(x)}</p>`).join("");
+}
+/** One person's capped cards together. Cards without a figure are named, never counted as zero. */
+function capTotal(who,k){
   let used=0, cap=0, most=false; const out=[];
-  cards.filter(c=>c.cap).forEach(c=>{const u=capUse(who,c,k), lim=ccGet(c.id,"lim",who)??c.cap;
+  cardsOf(who).filter(c=>c.cap).forEach(c=>{const u=capUse(who,c,k), lim=ccGet(c.id,"lim",who)??c.cap;
     if(u.spent==null&&noStmt(who,c)) return;
     if(u.spent==null){out.push(c.name+(u.why?" (choose the bonus category below)":" (no statement for the month yet)")); return;} used+=Math.min(u.spent,lim); cap+=lim; most=most||u.most;});
-  const mon=miLong(parseWhen(k));
-  if(!cap) return `<p class="hab-line">No bonus cap figures for ${mon} yet.</p>`;
-  return `<p class="hab-line">In ${mon}, ${who==="joseph"?"you":"she"} used ${most?"up to ":""}S$${nf(used)} of the S$${nf(cap)} that can earn bonus miles in a month, or <b>${Math.round(used/cap*100)}%</b>. Unused cap does not lower the miles score.${
-    out.length?` Not counted: ${esc(out.join(" and "))}.`:""}</p>`;
+  return {used,cap,most,out};
+}
+function ccTileHtml(who,c,k,open){
+  const lim=ccGet(c.id,"lim",who), day=ccGet(c.id,"day",who);
+  return `<article class="ccard" data-cc="${c.id}" data-who="${who}">
+    <div class="pic"><img src="${c.img}" alt="" loading="lazy"></div>
+    <div class="ct"><h3>${esc(c.name)}</h3><span class="iss">${esc(c.kim&&who==="joseph"?"Kimmee's":c.iss)}</span></div>
+    ${c.id==="uobLadys"&&who==="melissa"?`<div class="fields"><label class="wide">Bonus category<span class="in"><select data-f="cat" aria-label="UOB Lady's bonus category">
+      <option value="">Choose</option>${LADY_SAYS.map((x,n)=>`<option value="${n}" ${ccGet(c.id,"cat",who)===n?"selected":""}>${x}</option>`).join("")}</select></span></label></div>`:""}
+    <div class="now">${ccNowHtml(who,c,k)}</div>
+    <details ${open?"open":""}><summary>Details<span class="sr"> for ${esc(c.name)}</span></summary>
+      <div class="more">${ccMoreHtml(who,c,k)}</div>
+      <div class="fields">
+        ${c.cap?`<label>Monthly cap<span class="in">S$<input inputmode="decimal" autocomplete="off" data-f="lim"
+          value="${nf(lim??c.cap)}" aria-label="${esc(c.name)} monthly cap"></span></label>`:""}
+        <label>Statement day<span class="in"><input inputmode="numeric" maxlength="2" autocomplete="off" data-f="day"
+          value="${day||""}" placeholder="${stmtDay(who,c)||"1–28"}" aria-label="${esc(c.name)} statement day"></span></label>
+      </div></details><p class="sr" role="status"></p></article>`;
 }
 function renderCards(){
-  const host=$("#p-cards"); if(!host||ACTIVE==="combined") return;
+  const host=$("#p-cards"); if(!host) return;
   if(!window.MilesScore&&MILES.status!=="failed") milesLoad().then(ok=>{if(ok) renderCards();});
   if(host.contains(document.activeElement)&&/INPUT|SELECT/.test(document.activeElement.tagName)) return;      // never redraw a box being typed in
-  const who=ACTIVE, k=keyOf(lookBack()), mine=new Set(savedParts(who).map(p=>p.card));
-  const cards=who==="joseph"?CARDS:CARDS.filter(c=>mine.has(c.id));
-  host.innerHTML=`<div class="sec-head"><h2>Credit cards</h2>
-      <span class="hint">miles earned and bonus caps used · ${miLong(lookBack())}</span></div>
-    ${cards.length?`<div id="ms-score">${milesScoreHtml(who,k)}</div>${smallBuysHtml(who)}<div id="cc-total">${capTotalHtml(who,cards,k)}</div>`:`<p class="hab-line">Her cards appear here after her first statement.</p>`}
-    <div class="ccards" style="margin-top:12px">${cards.map((c,i)=>{
-      const lim=ccGet(c.id,"lim",who), day=ccGet(c.id,"day",who);
-      return `<div class="ccard" data-cc="${c.id}" style="animation-delay:${i*40}ms">
-        ${c.img?`<div class="pic"><img src="${c.img}" alt="${esc(c.name)} card" loading="lazy"></div>`
-          :`<div class="pic face" role="img" aria-label="${esc(c.name)} card"><span class="fn">${esc(c.iss)}</span>
-              <span class="fb">${esc(c.name)}</span></div>`}
-        <div class="ct"><h3>${esc(c.name)}</h3><span class="iss">${esc(c.kim&&who==="joseph"?"Kimmee's":c.iss)}</span></div>
-        <div class="cap">${ccCapHtml(who,c,k)}</div>
-        <div class="dates">${ccDatesHtml(who,c,k)}</div>
-        <div class="fields">
-          ${c.cap?`<label>Monthly cap<span class="in">S$<input inputmode="decimal" autocomplete="off" data-f="lim"
-            value="${nf(lim??c.cap)}" aria-label="${esc(c.name)} monthly cap"></span></label>`:""}
-          <label>Statement day<span class="in"><input inputmode="numeric" maxlength="2" autocomplete="off" data-f="day"
-            value="${day||""}" placeholder="${stmtDay(who,c)||"1–28"}" aria-label="${esc(c.name)} statement day"></span></label>
-          ${c.id==="uobLadys"&&who==="melissa"?`<label class="wide">Bonus category<span class="in"><select data-f="cat" aria-label="UOB Lady's bonus category">
-            <option value="">Choose</option>${LADY_SAYS.map((x,n)=>`<option value="${n}" ${ccGet(c.id,"cat",who)===n?"selected":""}>${x}</option>`).join("")}</select></span></label>`:""}
-        </div></div>`;}).join("")}</div>`;
-  $$("#p-cards .ccard").forEach(tile=>{
-    const c=CARDS.find(x=>x.id===tile.dataset.cc);
-    const paint=()=>{tile.querySelector(".cap").innerHTML=ccCapHtml(who,c,k); tile.querySelector(".dates").innerHTML=ccDatesHtml(who,c,k); $("#cc-total").innerHTML=capTotalHtml(who,cards,k); $("#ms-score").innerHTML=milesScoreHtml(who,k);};
+  const view=ACTIVE, k=keyOf(lookBack()), people=peopleOf(view).map(w=>[w,cardsOf(w)]), any=people.some(([,c])=>c.length);
+  const was=new Set($$("details[open]",host).map(d=>d.parentNode.dataset.who+d.parentNode.dataset.cc));
+  host.innerHTML=`<div class="sec-head"><h2>Credit cards</h2><span class="hint">${miLong(lookBack())}</span></div>
+    ${any?`<div id="cc-head">${ccHeadHtml(view,k)}</div>`:""}
+    ${people.map(([w,cards])=>`<h3 class="cc-h">${view==="combined"?PERSON_LABEL[w]+"'s cards":w==="joseph"?"Your cards":"Her cards"}</h3>
+      ${cards.length?`<div class="ccards">${cards.map(c=>ccTileHtml(w,c,k,was.has(w+c.id))).join("")}</div>`:`<p class="cc-note">Her cards appear here after her first statement.</p>`}`).join("")}`;
+  $$(".ccard",host).forEach(tile=>{
+    const c=CARDS.find(x=>x.id===tile.dataset.cc), who=tile.dataset.who;
+    const paint=()=>{tile.querySelector(".now").innerHTML=ccNowHtml(who,c,k); tile.querySelector(".more").innerHTML=ccMoreHtml(who,c,k); $("#cc-head").innerHTML=ccHeadHtml(view,k);
+      tile.querySelector("[role=status]").textContent=tile.querySelector(".say").innerText;};
     tile.querySelectorAll("input,select").forEach(inp=>{
       inp.oninput=()=>{
         const f=inp.dataset.f, key=ccKey(c.id,f,who); let n=ccNum(inp.value);
