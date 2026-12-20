@@ -2,13 +2,13 @@
    One file for both readers: the page loads it, and the statement-upload skill runs it with node.
    rows()  turns purchases into totals by category, type of shop and earning rates. No single purchase, shop, date or card number is kept.
    ladyCats() says which Lady's category each purchase earns the bonus in, as the bank reads the shop.
-   score() compares one month's rows across all the cards, sharing each card's monthly bonus cap. */
+   windows() says how much of each cap a month used, by the bank's own cap month.
+   score() compares one month's rows across all the cards and gives every lost mile a cause. */
 (function (root) {
   "use strict";
   const CARDS = { uobLadys: "uob-ladys", citiRewards: "citi-rewards", hsbcRevolution: "hsbc-revolution", krisflyerUob: "krisflyer-uob", trustFreedom: "trust-freedom", dbsWomansWorld: "dbs-womans-world", dbsAltitude: "dbs-altitude" };
-  const FIVE = new Set(["uobLadys", "krisflyerUob", "trustFreedom", "dbsWomansWorld", "dbsAltitude"]);          // miles come in whole $5 blocks, the others in $1
   const LADY = ["dining", "fashion", "transport", "travel", "entertainment"];  // the same order as the page's Lady's list
-  const LADY_RATE = 4, BIG = 250, SINGLES = 5;                                  // a total this large that was one purchase cannot be split over two cards
+  const LADY_RATE = 4, BIG = 250;                                               // a total this large that was one purchase cannot be split over two cards
   const r2 = n => Math.round(n * 100) / 100;
 
   /** lines: [{name, amount, cat, abroad}] of one card and month. Null for a card that earns no miles. */
@@ -42,27 +42,26 @@
       const g = rows(engine, profile, "uobLadys", [{ ...l, amount: Math.abs(l.amount) || 1 }])[0]; return g && g.l ? names[+g.l[0]] : "Other"; });
   }
 
-  /** gain[i][j] a dollar, have[i] dollars, room[j] dollars: the split that earns the most. Small sizes only. */
-  function share(gain, have, room) {
-    const n = have.length, m = room.length, x = have.map(() => Array(m).fill(0)), left = have.slice(), free = room.slice();
-    for (let turn = 0; turn < 400; turn++) {
-      // best way to place one more dollar, moving earlier ones if that helps
-      const best = Array(m).fill(-Infinity), from = Array(m).fill(null);
-      for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) if (left[i] > 1e-6 && gain[i][j] > best[j]) { best[j] = gain[i][j]; from[j] = { i, j: -1 }; }
-      for (let k = 0; k < m; k++) for (let a = 0; a < m; a++) for (let b = 0; b < m; b++) if (a !== b && best[a] > -Infinity)
-        for (let i = 0; i < n; i++) if (x[i][a] > 1e-6 && best[a] - gain[i][a] + gain[i][b] > best[b] + 1e-9) { best[b] = best[a] - gain[i][a] + gain[i][b]; from[b] = { i, j: a }; }
-      let end = -1; for (let j = 0; j < m; j++) if (free[j] > 1e-6 && best[j] > 1e-9 && (end < 0 || best[j] > best[end])) end = j;
-      if (end < 0) break;
-      const path = []; for (let j = end, hops = 0; j >= 0 && hops <= m; hops++) { path.push({ ...from[j], to: j }); j = from[j].j; }
-      let amount = free[end]; for (const p of path) amount = Math.min(amount, p.j < 0 ? left[p.i] : x[p.i][p.j]);
-      for (const p of path) { x[p.i][p.to] += amount; if (p.j < 0) left[p.i] -= amount; else x[p.i][p.j] -= amount; }
-      free[end] -= amount;
+  /** Miles a dollar really pays, after each bank's rounding (checked in the banks' terms, 20 Dec 2026).
+   *  Trust and KrisFlyer UOB: whole S$5 blocks, per purchase. UOB Lady's and DBS Woman's World: only the 0.4 base is in S$5 blocks.
+   *  Citi: whole dollars, per purchase. HSBC rounds the month's total and DBS Altitude the points, so nothing worth counting is lost. */
+  const BLOCKS = new Set(["trustFreedom", "krisflyerUob"]), BASE_BLOCKS = new Set(["uobLadys", "dbsWomansWorld"]), BASE = 0.4;
+  const paid = (g, id, mpd) => BLOCKS.has(id) ? mpd * g.f / g.s : BASE_BLOCKS.has(id) ? Math.min(mpd, BASE) * g.f / g.s + Math.max(0, mpd - BASE) : id === "citiRewards" ? mpd * g.w / g.s : mpd;
+
+  const nextMonth = k => { const y = +k.slice(0, 4), m = +k.slice(5); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`; };
+  /** {card: {used, next}}: dollars that counted towards each cap in month k and the one after, by the bank's own cap month. Cards with nothing saved are left out. */
+  function windows(parts, lady, k) {
+    const out = {}, what = ["Food & Drinks", "Shopping", "Transport", "Travel", "Miscellaneous"][lady];
+    for (const p of parts) for (const [at, m] of [["used", k], ["next", nextMonth(k)]]) if (p.cap && p.cap[m]) {
+      const w = out[p.card] = out[p.card] || {}; w[at] = r2((w[at] || 0) + ((p.card === "uobLadys" ? p.cap[m][what] : p.cap[m].Bonus) || 0));
     }
-    return x;
+    return out;
   }
 
-  /** items: [{card, rows}] of one month. own: the cards the person holds. caps: {card: dollars}. lady: index of the Lady's bonus category, or null. */
-  function score(items, own, caps, lady) {
+  /** items: [{card, rows}] of one month. own: the cards the person holds. caps: {card: dollars}. lady: index of the Lady's bonus category, or null. win: windows().
+   *  earned + every miss = best, so each lost mile has a cause: "cap" (paid after the cap was full), "card" (another own card pays more), "round" (S$5 blocks or cents).
+   *  Misses are found one at a time, the most miles first, using only the cap room that was really left, so best never promises more than was possible. */
+  function score(items, own, caps, lady, win) {
     const list = [];
     for (const { card, rows } of items) for (const g of rows) if (g.s > 0 && own.includes(card)) list.push({ ...g, card, one: g.n === 1 && g.s >= BIG });
     for (const { card, rows } of items) for (const g of rows) if (g.s < 0) {      // a refund comes off what was bought
@@ -70,61 +69,54 @@
       if (t) { const keep = Math.max(0, (t.s + g.s) / t.s); t.s *= keep; t.f *= keep; t.w *= keep; }
     }
     const buys = list.filter(g => g.s > 0.005); if (!buys.length) return null;
-    const rate = (g, id) => {                                                     // [top, rest] miles a dollar; rest only when the top is capped
-      let [top, rest] = g.r[id] || [0]; if (id === "uobLadys" && lady != null && (g.l || "").includes(lady)) { rest = top; top = LADY_RATE; }
-      const part = (FIVE.has(id) ? g.f : g.w) / g.s; return [top * part, rest == null ? null : rest * part];
+    const rate = (g, id) => {                                                     // [top, rest] miles a dollar; rest is null when no cap applies
+      const [top, rest] = g.r[id] || [0]; if (id === "uobLadys" && lady != null && (g.l || "").includes(lady)) return [LADY_RATE, top];
+      return [top, rest == null || caps[id] == null ? null : rest];
     };
-    const capped = own.filter(id => caps[id] != null), rates = buys.map(g => Object.fromEntries(own.map(id => [id, rate(g, id)])));
-    const flat = rates.map(r => Math.max(0, ...own.map(id => r[id][1] == null ? r[id][0] : r[id][1])));        // the best card without using a cap
-    const gain = rates.map((r, i) => capped.map(id => r[id][1] == null ? 0 : Math.max(0, r[id][0] - flat[i])));
 
-    // what was earned
-    const room = { ...caps }, earned = buys.map(() => 0), split = buys.map(g => [g.s, 0]);      // split: dollars at the top rate, dollars past the cap
-    buys.map((g, i) => i).sort((a, b) => rates[b][buys[b].card][0] - rates[a][buys[a].card][0]).forEach(i => {
-      const g = buys[i], [top, rest] = rates[i][g.card];
-      if (rest == null) { earned[i] = g.s * top; return; }
-      const in_ = Math.min(g.s, room[g.card] ?? Infinity); if (room[g.card] != null) room[g.card] -= in_;
-      earned[i] = in_ * top + (g.s - in_) * rest; split[i] = [in_, g.s - in_];
-    });
-
-    // the most it could have been: try every card for the few large purchases, and share out the rest
-    const big = buys.map((g, i) => i).filter(i => buys[i].one).sort((a, b) => buys[b].s - buys[a].s).slice(0, SINGLES), small = buys.map((g, i) => i).filter(i => !big.includes(i));
-    let top = 0;
-    const tryAll = (n, left, sum) => {
-      if (n < big.length) {
-        const i = big[n]; for (const id of own) { const [a, b] = rates[i][id], in_ = b == null ? buys[i].s : Math.min(buys[i].s, left[id] ?? Infinity), miles = in_ * a + (buys[i].s - in_) * (b || 0);
-          tryAll(n + 1, b == null || left[id] == null ? left : { ...left, [id]: left[id] - in_ }, sum + miles); }
-        return;
+    // what was earned, in lots: dollars at the card's rate, and dollars that went past its cap
+    const room = {}, lots = [], misses = {}, by = {};
+    for (const id of own) if (caps[id] != null) {
+      const mine = buys.filter(g => g.card === id && rate(g, id)[1] != null).sort((a, b) => b.s - a.s), sum = mine.reduce((t, g) => t + g.s, 0), w = win && win[id] || {}, used = w.used ?? sum;
+      let over = Math.min(sum, Math.max(0, used - caps[id])); room[id] = Math.max(0, caps[id] - used);
+      const wait = Math.max(0, caps[id] - (w.next || 0)); let left = wait;         // room in the next cap month, had the payment waited
+      for (const g of mine) {
+        const past = Math.min(g.s, over), can = Math.min(past, left); over -= past; left -= can;
+        if (g.s - past > 0.005) lots.push({ g, d: g.s - past, mpd: rate(g, id)[0] });
+        if (can > 0.005) lots.push({ g, d: can, mpd: rate(g, id)[1], wait: rate(g, id)[0] });
+        if (past - can > 0.005) lots.push({ g, d: past - can, mpd: rate(g, id)[1], past: true });
       }
-      const x = share(small.map(i => gain[i]), small.map(i => buys[i].s), capped.map(id => left[id]));
-      const miles = small.map((i, a) => buys[i].s * flat[i] + x[a].reduce((t, v, j) => t + v * gain[i][j], 0)), all = sum + miles.reduce((t, v) => t + v, 0);
-      top = Math.max(top, all);
+    }
+    for (const g of buys) if (rate(g, g.card)[1] == null) lots.push({ g, d: g.s, mpd: rate(g, g.card)[0] });
+
+    const add = (why, l, d, more, better, to) => {
+      const k = [why, l.g.c, l.g.card, better || "", l.mpd, to].join("|"), m = misses[k] = misses[k] || { why, cat: l.g.c, used: l.g.card, better: better || null, from: l.mpd, to, n: 0, spend: 0, dust: 0, miles: 0 };
+      const share = d / l.g.s; m.n += Math.max(1, Math.round(l.g.n * share)); m.spend += d; m.dust += (l.g.s - (l.g.card === "citiRewards" ? l.g.w : l.g.f)) * share; m.miles += more; by[l.g.card].lost += more; l.d -= d;
     };
-    tryAll(0, { ...caps }, 0);
-
-    // each miss on its own: what this spending alone would have gained on another card, with the cap room that was really left
-    const miss = {};
-    buys.forEach((g, i) => {
-      const [at, low] = rates[i][g.card], lots = g.one ? [[g.s, earned[i] / g.s]] : [[split[i][0], at], [split[i][1], low || 0]];
-      for (const [dollars, now] of lots) {
-        if (dollars < 0.005) continue;
-        let best = null;
-        for (const id of own) if (id !== g.card) {
-          const [a, b] = rates[i][id], in_ = b == null ? dollars : Math.min(dollars, Math.max(0, room[id] ?? Infinity));
-          const more = g.one ? in_ * a + (dollars - in_) * (b || 0) - dollars * now : in_ * (a - now);
-          if (more > 0 && (!best || more > best.more)) best = { id, more, spend: g.one ? dollars : in_ };
-        }
-        if (!best) continue;
-        const k = g.c + "|" + g.card + "|" + best.id, m = miss[k] = miss[k] || { cat: g.c, used: g.card, better: best.id, spend: 0, miles: 0 };
-        m.spend += best.spend; m.miles += best.more;
+    for (const l of lots) {
+      l.now = paid(l.g, l.g.card, l.mpd); const c = by[l.g.card] = by[l.g.card] || { earned: 0, lost: 0 }; c.earned += l.d * l.now;
+    }
+    for (const l of lots) if (l.wait) add("cap", l, l.d, l.d * (paid(l.g, l.g.card, l.wait) - l.now), null, l.wait);
+    for (let turn = 0; turn < 500; turn++) {
+      let top = null;
+      for (const l of lots) if (l.d > 0.005) for (const id of own) if (id !== l.g.card) {
+        const [a, b] = rate(l.g, id), fits = b == null ? l.d : Math.min(l.d, room[id]); if (fits <= 0.005) continue;
+        const whole = l.g.one && !l.past, d = whole ? l.d : fits, each = (fits * paid(l.g, id, a) + (d - fits) * paid(l.g, id, b || 0)) / d - l.now;
+        if (each > Math.max(0, l.mpd - l.now) + 1e-6 && (!top || each > top.each + 1e-9)) top = { l, id, each, d, fits, a, capped: b != null };
       }
-    });
-    const got = earned.reduce((t, v) => t + v, 0);
-    return { earned: Math.round(got), best: Math.round(top), pct: top ? Math.min(100, Math.round(got / top * 100)) : null,
-      spend: r2(buys.reduce((t, g) => t + g.s, 0)), cards: [...new Set(buys.map(g => g.card))],
-      misses: Object.values(miss).filter(m => m.miles >= 10).sort((a, b) => b.miles - a.miles).map(m => ({ ...m, spend: r2(m.spend), miles: Math.round(m.miles) })) };
+      if (!top) break;
+      if (top.capped) room[top.id] -= top.fits;
+      add(top.l.past ? "cap" : top.a > top.l.mpd + 1e-6 ? "card" : "round", top.l, top.d, top.d * top.each, top.id, top.a);
+    }
+    for (const l of lots) if (l.d > 0.005 && l.mpd - l.now > 1e-6) add("round", l, l.d, l.d * (l.mpd - l.now), null, l.mpd);
+
+    const got = Object.values(by).reduce((t, c) => t + c.earned, 0), lost = Object.values(by).reduce((t, c) => t + c.lost, 0), pct = (a, b) => a + b > 0.5 ? Math.min(b >= 1 ? 99 : 100, Math.round(a / (a + b) * 100)) : null;
+    const all = Object.values(misses).filter(m => m.miles > 0.5).sort((a, b) => b.miles - a.miles).map(m => ({ ...m, spend: r2(m.spend), dust: r2(m.dust), miles: Math.round(m.miles) }));
+    const causes = { cap: 0, card: 0, round: 0 }; for (const m of Object.values(misses)) causes[m.why] += m.miles; for (const k in causes) causes[k] = Math.round(causes[k]);
+    return { earned: Math.round(got), best: Math.round(got + lost), pct: pct(got, lost), spend: r2(buys.reduce((t, g) => t + g.s, 0)), cards: [...new Set(buys.map(g => g.card))], causes, misses: all,
+      by: Object.fromEntries(Object.entries(by).map(([id, c]) => [id, { earned: Math.round(c.earned), best: Math.round(c.earned + c.lost), pct: pct(c.earned, c.lost) }])) };
   }
 
-  const api = { CARDS, LADY, rows, ladyCats, score };
+  const api = { CARDS, LADY, rows, ladyCats, windows, score };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.MilesScore = api;
 })(typeof window === "undefined" ? globalThis : window);

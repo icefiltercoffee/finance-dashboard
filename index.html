@@ -444,6 +444,9 @@
   .ccard .fields input{flex:1; min-width:0; width:100%; border:0; background:none; outline:none; font:inherit; font-size:13.5px;
     color:var(--ink); padding:8px 0; font-variant-numeric:tabular-nums;}
   .ccard .note{font-size:11px; color:var(--ink-faint); line-height:1.45;}
+  .ccard .when{margin:0; font-size:12.5px; border-top:1px solid var(--line);} .ccard .when div{display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-bottom:1px solid var(--line);}
+  .ccard .when dt{color:var(--ink-faint);} .ccard .when dd{margin:0; color:var(--ink); text-align:right; font-variant-numeric:tabular-nums;} .ccard .safe{font-size:12.5px; line-height:1.5; color:var(--ink-soft);}
+  .ms li span small{display:block; font-size:12.5px; color:var(--ink-faint); line-height:1.5; margin-top:2px;} .ms li span{color:var(--ink);}
 
   /* Spending habits on Joseph's tab: Miles Pilot's engine (2026-10-18). */
   .mp-status{font-size:12px; color:var(--ink-soft); line-height:1.7; margin-bottom:6px;}
@@ -1708,7 +1711,7 @@ function covered(who,card,k){
     from=from&&from<start?from:start; to=to&&to>d?to:d; }
   if(!from) return {is:"none"};
   const a=from<=k+"-02", b=to>=dayBack(last,1);                 // a day either way: months differ in length
-  return a&&b?{is:"whole"}:{is:"part",words:a?`up to ${dayText(to)}`:b?`from ${dayText(from)}`:`${dayText(from)} to ${dayText(to)}`};
+  return a&&b?{is:"whole"}:{is:"part",fromStart:a,words:a?`up to ${dayText(to)}`:b?`from ${dayText(from)}`:`${dayText(from)} to ${dayText(to)}`};
 }
 function paintHabits(){
   const host=$("#habits"); if(!host||ACTIVE==="combined") return;
@@ -2184,15 +2187,16 @@ function renderMilesReview(){
    earned the bonus rate, by the bank's own cap month. Statements saved before that only have month
    totals, so a Citi or HSBC figure from them is the most it can be, and says "up to". */
 const CARDS=[
-  {id:"citiRewards",    name:"Citi Rewards",    iss:"Citibank",  img:"assets/cards/citi-rewards.jpg",   engine:"citi-rewards", cap:1000},
-  {id:"hsbcRevolution", name:"HSBC Revolution", iss:"HSBC",      img:"assets/cards/hsbc-revolution.jpg",engine:"hsbc-revolution", cap:1000},
+  {id:"citiRewards",    name:"Citi Rewards",    iss:"Citibank",  img:"assets/cards/citi-rewards.jpg",   engine:"citi-rewards", cap:1000, pay:29},
+  {id:"hsbcRevolution", name:"HSBC Revolution", iss:"HSBC",      img:"assets/cards/hsbc-revolution.jpg",engine:"hsbc-revolution", cap:1000, pay:15},
   {id:"krisflyerUob",   name:"KrisFlyer UOB",   iss:"UOB",       img:"assets/cards/krisflyer-uob.jpg",  engine:"krisflyer-uob"},
-  {id:"mari",           name:"Mari Credit Card",iss:"MariBank",  img:"assets/cards/mari.webp",          engine:"mari-credit-card"},
-  {id:"trustFreedom",   name:"Trust Freedom",   iss:"Trust Bank",img:"assets/cards/trust-freedom.jpg",  engine:null},
-  {id:"uobLadys",       name:"UOB Lady's",      iss:"UOB",       img:"assets/cards/uob-ladys.jpg",      engine:"uob-ladys", cap:1000},
-  {id:"dbsWomansWorld", name:"DBS Woman's World",iss:"DBS",      img:"assets/cards/dbs-womans-world.jpg",engine:"dbs-womans-world", cap:1000, her:true},
-  {id:"dbsAltitude",    name:"DBS Altitude",    iss:"DBS",       img:"assets/cards/dbs-altitude.jpg",   engine:"dbs-altitude", her:true}
+  {id:"mari",           name:"Mari Credit Card",iss:"MariBank",  img:"assets/cards/mari.webp",          engine:"mari-credit-card", pay:9},
+  {id:"trustFreedom",   name:"Trust Freedom",   iss:"Trust Bank",img:"assets/cards/trust-freedom.jpg",  engine:null, pay:24},
+  {id:"uobLadys",       name:"UOB Lady's",      iss:"UOB",       img:"assets/cards/uob-ladys.jpg",      engine:"uob-ladys", cap:1000, pay:29},
+  {id:"dbsWomansWorld", name:"DBS Woman's World",iss:"DBS",      img:"assets/cards/dbs-womans-world.jpg",engine:"dbs-womans-world", cap:1000, her:true, after:25},
+  {id:"dbsAltitude",    name:"DBS Altitude",    iss:"DBS",       img:"assets/cards/dbs-altitude.jpg",   engine:"dbs-altitude", her:true, after:25}
 ];
+/* pay: the day of the month Joseph pays by, the same as Steven's reminders (card_watch.py). after: DBS prints a due date 25 days after each statement. */
 /* her: Melissa's cards only, so they are never shown on or compared for Joseph's tab. */
 /* engine: the card's slug in Miles Pilot's engine (null = not in its card data). */
 const ccKey=(id,f,who)=>who==="melissa"?`cc_m_${id}_${f}`:`cc_${id}_${f}`;
@@ -2241,19 +2245,91 @@ function milesMonth(who,k){
   const all=savedParts(who).filter(p=>p.month===k&&MilesScore.CARDS[p.card]), held=new Set(savedParts(who).map(p=>p.card));
   const own=Object.keys(MilesScore.CARDS).filter(id=>held.has(id)||(who==="joseph"&&!(CARDS.find(c=>c.id===id)||{}).her)), caps={};
   CARDS.filter(c=>c.cap&&own.includes(c.id)).forEach(c=>{caps[c.id]=ccGet(c.id,"lim",who)??c.cap;});
-  const lady=who==="joseph"?0:ccGet("uobLadys","cat",who), got=MilesScore.score(all.filter(p=>p.miles).map(p=>({card:p.card,rows:p.miles})),own,caps,lady);
-  return {got,old:[...new Set(all.filter(p=>!p.miles).map(p=>p.card))],any:all.length>0};
+  const lady=who==="joseph"?0:ccGet("uobLadys","cat",who), got=MilesScore.score(all.filter(p=>p.miles).map(p=>({card:p.card,rows:p.miles})),own,caps,lady,MilesScore.windows(savedParts(who),lady,k));
+  return {got,old:[...new Set(all.filter(p=>!p.miles&&p.count).map(p=>p.card))],any:all.length>0};
 }
 function milesScoreHtml(who,k){
   const m=milesMonth(who,k), mon=miLong(parseWhen(k)), your=who==="joseph"?"your":"her", you=who==="joseph"?"You":"She"; if(!m) return "";
   if(m.got&&who==="melissa"&&m.got.cards.includes("uobLadys")&&!ladyCat(who)) return `<div class="ms"><div class="big"><small>No miles score yet</small></div><p class="hab-note" style="margin-top:4px">Choose her UOB Lady's bonus category below first.</p></div>`;
   if(!m.got) return `<div class="ms"><div class="big"><small>No miles score for ${mon}</small></div><p class="hab-note" style="margin-top:4px">${m.any
     ?`Statements saved so far kept only totals, and the score needs each purchase. Upload ${your} ${mon} statements again to see it, or it starts with the next ones.`:"No miles card statement for this month yet."}</p></div>`;
-  const g=m.got, top=g.misses.slice(0,3), gaps=MilesScore&&g.cards.map(id=>[id,covered(who,id,k)]).filter(([,v])=>v.is==="part").map(([id,v])=>`${cardName(id)} ${v.words}`);
+  const g=m.got, all=missLines(who,k,g), top=all.filter(x=>x.miles>=10).slice(0,6), small=all.filter(x=>!top.includes(x)).reduce((t,x)=>t+x.miles,0);
+  const gaps=g.cards.map(id=>[id,covered(who,id,k)]).filter(([,v])=>v.is==="part").map(([id,v])=>`${cardName(id)} ${v.words}`);
+  const past=[3,2,1,0].map(n=>keyOf(parseWhen(k)-n)).map(x=>[x,milesMonth(who,x).got]).filter(([,x])=>x&&x.pct!=null);
   return `<div class="ms"><div class="big">${g.pct==null?"–":g.pct+"%"} <small>miles score, ${mon}</small></div>
-    <p class="hab-line" style="margin-top:4px">${you} earned about <b>${nf(g.earned)}</b> of the <b>${nf(g.best)}</b> miles ${your} own cards could have given.</p>
-    ${top.length?`<ul aria-label="Biggest misses">${top.map(x=>`<li><span>${esc(x.cat)} on ${esc(cardName(x.used))}, S$${nf(x.spend)}: ${esc(cardName(x.better))} was better</span><b>${nf(x.miles)} miles</b></li>`).join("")}</ul>`:""}
+    <p class="hab-line" style="margin-top:4px">${you} earned about <b>${nf(g.earned)}</b> of the <b>${nf(g.best)}</b> miles ${your} own cards could have given.${all.length?"":" Nothing was missed."}</p>
+    ${all.length?`<ul aria-label="Where miles were lost">${top.map(x=>`<li><span>${esc(x.what)}<small>${esc(x.fix)}</small></span><b>${nf(x.miles)} miles</b></li>`).join("")}${
+      small>=1?`<li><span>${top.length?"Smaller misses":"Small misses only"}</span><b>${nf(small)} miles</b></li>`:""}</ul>`:""}
+    ${past.length>1?`<table class="hab-t"><thead><tr><th scope="col">Miles lost</th>${past.map(([x])=>`<th scope="col">${MONFULL[miM(parseWhen(x))].slice(0,3)}</th>`).join("")}</tr></thead><tbody>
+      ${[["Paid after the cap was full","cap"],["Wrong card","card"],["S$5 blocks and cents","round"]].map(([t,w])=>`<tr><td>${t}</td>${past.map(([,x])=>`<td>${x.causes[w]?nf(x.causes[w]):"–"}</td>`).join("")}</tr>`).join("")}
+      <tr class="sum"><td>Score</td>${past.map(([,x])=>`<td>${x.pct}%</td>`).join("")}</tr></tbody></table>`:""}
     ${m.old.length||gaps.length?`<p class="hab-note">${[m.old.length?`Not in the score: ${m.old.map(cardName).join(" and ")}, saved before it existed.`:"",gaps.length?`Part of the month only: ${gaps.join(", ")}.`:""].filter(Boolean).map(esc).join(" ")}</p>`:""}</div>`;
+}
+/** Each cause in words: what happened, and what to do next time. Rounding is one line a card. */
+function missLines(who,k,g){
+  const out={}, mpd=n=>String(Math.round(n*100)/100);
+  for(const m of g.misses){
+    const key=[m.why,m.used,m.better||"",m.why==="card"?m.cat+m.from+m.to:""].join("|"), x=out[key]=out[key]||{...m,spend:0,dust:0,miles:0,n:0};
+    x.spend+=m.spend; x.dust+=m.dust; x.miles+=m.miles; x.n+=m.n;
+  }
+  return Object.values(out).sort((a,b)=>b.miles-a.miles).map(x=>{
+    const used=cardName(x.used), better=x.better&&cardName(x.better);
+    if(x.why==="cap") return {miles:x.miles, what:`S$${nf(x.spend)} on ${used} after its cap was full`,
+      fix:`Earned ${mpd(x.from)} miles a dollar, not ${mpd(x.to)}. ${better?`Use ${better} once it is full.`:`The cap reset on ${resetText(who,x.used,k)}. Paid from then, it would have earned the full rate.`}`};
+    if(x.why==="card") return {miles:x.miles, what:`${x.cat} on ${used}, S$${nf(x.spend)}`, fix:`${x.from?`Earned ${mpd(x.from)} miles a dollar`:"Earned nothing"}. ${better} gives ${mpd(x.to)}.`};
+    const over=`${x.n} purchase${x.n===1?"":"s"}`;
+    return {miles:x.miles, what:`Small change on ${used}, S$${nf(x.dust)} over ${over}`, fix:
+      (x.used==="citiRewards"?"It counts whole dollars, so cents earn nothing.":x.used==="uobLadys"||x.used==="dbsWomansWorld"?"Its base 0.4 miles counts whole S$5 blocks only. The bonus counts every dollar.":"It counts whole S$5 blocks only.")
+      +(better?` Use ${better} for small buys like these.`:" None of the other cards does better on these.")};
+  });
+}
+/** The first day of the cap month after k. Citi's is the day after its statement. */
+function resetText(who,id,k){
+  const on=byStatement(id)&&savedParts(who).filter(p=>p.card===id&&p.on&&statementMonth(p.on)===k).map(p=>p.on)[0];
+  const d=on?dayBack(on,-1):keyOf(parseWhen(k)+1)+"-01"; return +d.slice(8)+" "+MONFULL[+d.slice(5,7)-1];
+}
+/* ---- dates: when the cap resets, the statement day and the day to pay by ----
+   From the banks' own terms, read 20 Dec 2026: UOB Lady's and HSBC count a purchase on the day it posts, in calendar months. DBS Woman's World
+   counts the transaction date, on the shop's bank's clock, in calendar months. Citi counts by statement. */
+const todaySG=()=>new Date(Date.now()+288e5).toISOString().slice(0,10);
+const dayLong=d=>new Date(d+"T00:00:00Z").toLocaleDateString("en-SG",{timeZone:"UTC",weekday:"short",day:"numeric",month:"short"}).replace(",","");
+const lastOn=(who,id)=>savedParts(who).filter(p=>p.card===id&&p.on).map(p=>p.on).sort().pop()||null;
+/** The statement day: the one typed, or the newest statement's. */
+const stmtDay=(who,c)=>ccGet(c.id,"day",who)||(lastOn(who,c.id)?+lastOn(who,c.id).slice(8):null);
+/** {out: newest statement, next: the one after, known: out is a real statement's date}, or null when the day is not known. */
+function stmtDates(who,c){
+  const day=stmtDay(who,c), today=todaySG(), on=lastOn(who,c.id); if(!day) return null;
+  const at=i=>{const end=+dayBack(keyOf(i+1)+"-01",1).slice(8); return keyOf(i)+"-"+String(Math.min(day,end)).padStart(2,"0");};
+  let i=parseWhen(today.slice(0,7)); if(at(i)>today) i--;
+  const near=on&&Math.abs(new Date(on)-new Date(at(i)))<=4*864e5;
+  if(on&&!near&&on>at(i)) i++;                                   // it came out a little early
+  return {out:near||on>at(i)?on:at(i), next:at(i+1), known:!!near};
+}
+/** The day to pay a statement by. Null when it is not known for this person's card. */
+function payBy(who,c,on){
+  if(c.after) return dayBack(on,-c.after);
+  if(!c.pay||who!=="joseph") return null;
+  for(let i=parseWhen(on.slice(0,7));;i++){const end=+dayBack(keyOf(i+1)+"-01",1).slice(8), d=keyOf(i)+"-"+String(Math.min(c.pay,end)).padStart(2,"0"); if(d>dayBack(on,-9)) return d;}
+}
+function ccDatesHtml(who,c,k){
+  const today=todaySG(), d=stmtDates(who,c), rows=[], g=milesMonth(who,k)?.got?.by[c.id]; let safe="";
+  if(g&&g.pct!=null) rows.push([`Miles score, ${MONFULL[miM(parseWhen(k))].slice(0,3)}`,`${g.pct}%, ${nf(g.earned)} of ${nf(g.best)}`]);
+  if(c.cap){
+    const cap=ccGet(c.id,"lim",who)??c.cap, by=byStatement(c.id), reset=by?d&&dayBack(d.next,-1):keyOf(parseWhen(today.slice(0,7))+1)+"-01";
+    if(reset){
+      const days=Math.round((new Date(reset)-new Date(today))/864e5), run=by?statementMonth(d.next):today.slice(0,7), u=capUse(who,c,run), v=covered(who,c.id,run);
+      rows.push(["Cap resets",`${by?"about ":""}${dayLong(reset)}, in ${days} day${days===1?"":"s"}`]);
+      if(u.spent!=null) rows.push(["Left until then",`S$${nf(Math.max(0,cap-u.spent))}${v.is==="part"?`, known ${v.words}`:""}`]);
+      else if(!u.why) rows.push(["Left until then","Not known until its statement"]);
+      const from=dayText(dayBack(reset,c.id==="hsbcRevolution"||c.id==="uobLadys"?0:-1)), a=dayBack(reset,3), z=dayBack(reset,1);
+      safe=by?`For the next S$${nf(cap)}, pay from ${dayText(dayBack(reset,-2))}. The statement can come a day late.`
+        :`For the next S$${nf(cap)}, pay from ${from}. Avoid ${+a.slice(8)} to ${dayText(z)}: ${c.id==="dbsWomansWorld"?"the shop can send it late":"it can post late"} and use up the next month's cap.`;
+    }
+  }
+  if(d) rows.push(["Statement",`${d.known?"":"about "}${dayText(d.out)}, next about ${dayText(d.next)}`]);
+  if(d){ let p=payBy(who,c,d.out), about=d.known?"":"about "; if(p&&p<today){p=payBy(who,c,d.next); about=c.after?"about ":"";}
+    rows.push(["Pay by",p?about+dayLong(p):"See the statement"]); }
+  return (rows.length?`<dl class="when">${rows.map(([a,b])=>`<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join("")}</dl>`:"")+(safe?`<div class="safe" style="margin-top:10px">${esc(safe)}</div>`:"");
 }
 /* UOB Lady's bonus category. Joseph's is Food & Drinks; Melissa picks hers on the tile. */
 const LADY=["Food & Drinks","Shopping","Transport","Travel","Miscellaneous"], LADY_SAYS=["Dining","Fashion or beauty","Transport","Travel","Entertainment"];
@@ -2262,16 +2338,17 @@ const ladyCat=who=>who==="joseph"?LADY[0]:LADY[ccGet("uobLadys","cat",who)]||nul
 function capUse(who,c,k){
   const parts=savedParts(who).filter(p=>p.card===c.id), lady=c.id==="uobLadys";
   if(lady&&!ladyCat(who)) return {why:"Choose her bonus category below."};
+  const v=covered(who,c.id,k), quiet=byStatement(c.id)?parts.some(p=>p.on&&statementMonth(p.on)===k):v.is==="whole"||v.fromStart;      // a statement with no bonus spending: zero, not unknown
   const pick=o=>lady?(o[ladyCat(who)]||0):(o.Bonus||0);
   let spent=0, seen=false, most=false;
   for(const p of parts){
     if(p.cap){ if(p.cap[k]){seen=true; spent+=pick(p.cap[k]);} continue; }
-    if((byStatement(c.id)?p.on?statementMonth(p.on):p.month:p.month)!==k) continue;
+    if(!p.count&&!p.total||(byStatement(c.id)?p.on?statementMonth(p.on):p.month:p.month)!==k) continue;
     seen=true;
     if(lady) spent+=p.cats[ladyCat(who)]||0;
     else { most=true; spent+=p.total-(byStatement(c.id)?p.cats.Travel||0:0); }       // Citi never gives its bonus on travel
   }
-  return seen?{spent:Math.max(0,Math.round(spent*100)/100),most}:{};
+  return seen||quiet?{spent:Math.max(0,Math.round(spent*100)/100),most}:{};
 }
 /** Where a month's figure comes from, or what is still missing. */
 function capNote(who,c,k,seen){
@@ -2310,7 +2387,7 @@ function ccCapHtml(who,c,k){
     <div class="note" style="margin-top:6px">${esc(note)}</div>`;
   const used=Math.min(u.spent,cap), share=cap?used/cap:0, over=u.spent-cap;
   const left=u.most?"This statement was saved before bonus spending was counted. Upload it again for the exact figure."
-    :over>=.5?`S$${nf(over)} went past the cap and earned the low rate. Use another card once it is full.`:cap-used>=.5?`S$${nf(cap-used)} of it went unused.`:"All of it was used.";
+    :over>=.5?`S$${nf(over)} went past the cap and earned the low rate. Once it is full, wait for the reset or use another card.`:cap-used>=.5?`S$${nf(cap-used)} of it went unused.`:"All of it was used.";
   const low=rest>=.5?`S$${nf(rest)} of other spending earned the low rate and does not count.`:"";
   return `<div class="big">${u.most?"<small>up to</small> ":""}${Math.round(share*100)}% <small>of the cap used in ${MONFULL[miM(parseWhen(k))]}</small></div>
     <div class="track"><i class="${over>=.5?"no":share>=.9?"warn":""}" style="transform:scaleX(${share})"></i></div>
@@ -2344,17 +2421,18 @@ function renderCards(){
               <span class="fb">${esc(c.name)}</span></div>`}
         <div class="ct"><h3>${esc(c.name)}</h3><span class="iss">${esc(c.iss)}</span></div>
         <div class="cap">${ccCapHtml(who,c,k)}</div>
+        <div class="dates">${ccDatesHtml(who,c,k)}</div>
         <div class="fields">
           ${c.cap?`<label>Monthly cap<span class="in">S$<input inputmode="decimal" autocomplete="off" data-f="lim"
             value="${nf(lim??c.cap)}" aria-label="${esc(c.name)} monthly cap"></span></label>`:""}
           <label>Statement day<span class="in"><input inputmode="numeric" maxlength="2" autocomplete="off" data-f="day"
-            value="${day||""}" placeholder="1–28" aria-label="${esc(c.name)} statement day"></span></label>
+            value="${day||""}" placeholder="${stmtDay(who,c)||"1–28"}" aria-label="${esc(c.name)} statement day"></span></label>
           ${c.id==="uobLadys"&&who==="melissa"?`<label class="wide">Bonus category<span class="in"><select data-f="cat" aria-label="UOB Lady's bonus category">
             <option value="">Choose</option>${LADY_SAYS.map((x,n)=>`<option value="${n}" ${ccGet(c.id,"cat",who)===n?"selected":""}>${x}</option>`).join("")}</select></span></label>`:""}
         </div></div>`;}).join("")}</div>`;
   $$("#p-cards .ccard").forEach(tile=>{
     const c=CARDS.find(x=>x.id===tile.dataset.cc);
-    const paint=()=>{tile.querySelector(".cap").innerHTML=ccCapHtml(who,c,k); $("#cc-total").innerHTML=capTotalHtml(who,cards,k); $("#ms-score").innerHTML=milesScoreHtml(who,k);};
+    const paint=()=>{tile.querySelector(".cap").innerHTML=ccCapHtml(who,c,k); tile.querySelector(".dates").innerHTML=ccDatesHtml(who,c,k); $("#cc-total").innerHTML=capTotalHtml(who,cards,k); $("#ms-score").innerHTML=milesScoreHtml(who,k);};
     tile.querySelectorAll("input,select").forEach(inp=>{
       inp.oninput=()=>{
         const f=inp.dataset.f, key=ccKey(c.id,f,who); let n=ccNum(inp.value);
@@ -3112,6 +3190,10 @@ async function readBankStatement(pages,who,files,pw){
     g.lines.push(Object.assign(herLine(R,shops,who,b.shop,b.cents/100,b.date[2],b.abroad),
       {away:b.abroad, capIn:byStatement(sec.card)?statementMonth(on):b.posted[0]+"-"+two(b.posted[1])}));
   }
+  for(const sec of got.sections) if(!sec.buys.length){           // nothing bought: kept as a zero, so the cap is known to be unused
+    const two=n=>String(n).padStart(2,"0"), on=got.when[0]+"-"+two(got.when[1])+"-"+two(got.when[2]), key=statementMonth(on);
+    months[key+"|"+sec.card]={card:sec.card,on,id:await R.statementId(who,sec.card,got.when,key),lines:[]};
+  }
   Object.values(months).forEach(g=>{ sumMonth(g);
     g.lines.sort((a,b)=>(a.source==="shop")-(b.source==="shop")||b.amount-a.amount);});     // what needs a look comes first
   return {months,picture:!text,paid:got.sections.reduce((n,x)=>n+x.paid,0)/100,
@@ -3545,7 +3627,7 @@ function renderStmtReview(){
     $$(".stmt-line",host).filter(row=>!row.hidden).forEach(row=>{const line=p.months[row.dataset.month].lines[+row.dataset.line]; line.cat=cat; line.source="human"; $("[data-cat]",row).value=cat;}); recalc();};
   $("#stmt-discard").onclick=()=>{STMT.parsed=null; setStmtStatus("Discarded. Nothing was saved.","grey"); renderStmtReview();};
   $("#stmt-save").onclick=async()=>{
-    const picked=$$(".stmt-pick",host).filter(c=>c.checked).map(c=>c.dataset.m).filter(k=>p.months[k].lines.some(l=>l.cat!=="Not counted"));
+    const picked=$$(".stmt-pick",host).filter(c=>c.checked).map(c=>c.dataset.m).filter(k=>p.bank||p.months[k].lines.some(l=>l.cat!=="Not counted"));
     if(!picked.length){setStmtStatus("Tick at least one month to save.","clay"); return;}
     const unsorted=ACTIVE==="melissa"?picked.flatMap(k=>p.months[k].lines).filter(l=>l.cat===CAT_DEFAULT).length:0;
     if(unsorted){setStmtStatus(`Choose a category for the ${unsorted===1?"shop":unsorted+" purchases"} still marked Needs Review, then save.`,"clay"); return;}
