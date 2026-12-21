@@ -1,58 +1,74 @@
-/* Joseph's 3D Mosasaurus, swimming in the empty water of the Finance background.
-   Built the way the Health & Fitness triceratops is: one live model, moved in the shader.
-   Model: tools/mosasaurus/build.sh, from his "Cute Mosasaurus.glb". */
+/* Joseph's 3D mosasaurus, alive in the Finance background: it swims a lap behind the painted fish and the palace,
+   roars when the page opens, and dives as he scrolls to the numbers.
+   Model: tools/mosasaurus/build.sh. Movement: swimmer.js. Cutout: tools/mosasaurus/cutout.py. */
 import {
-  Box3, DirectionalLight, HemisphereLight, OrthographicCamera, Scene, Vector3, WebGLRenderer,
+  DirectionalLight, HemisphereLight, LinearFilter, OrthographicCamera, Scene, TextureLoader, Vector3, Vector4, WebGLRenderer,
 } from '../three/three.module.min.js';
 import { GLTFLoader } from '../three/addons/GLTFLoader.js';
+import { NODES, createSwimmer } from './swimmer.js';
 
-const FRAME_MS = 1000 / 30;
-const MARGIN = 1.24;              // room round the animal for its own movement
-/* The gap in the painting, as fractions of it: between the coral tree and the first fish. */
-const GAP = { left: .238, right: .438, middle: .716 };
+const ROOF = .60;                 // the cutout and the canvas start here, just above the waterline
+const ROAR_AFTER = 1.2;
 
-const swimShader = `
-  uniform float swimTime;
+const bodyShader = `
+  uniform vec3 spine[${NODES}], spineRight[${NODES}], spineUp[${NODES}];
+  uniform float swimPhase, swimJaw, swimFlare, swimStroke, swimSize;
+  varying float swimAlong;
 
-  vec3 swimFlap(vec3 p, vec2 root, float angle) {
-    float side = sign(p.x), c = cos(angle), s = sin(angle);
-    vec2 q = vec2(abs(p.x), p.y) - root;
-    q = vec2(c * q.x - s * q.y, s * q.x + c * q.y) + root;
-    return vec3(side * q.x, q.y, p.z);
+  vec2 swimTurn(vec2 q, float a) { float c = cos(a), s = sin(a); return vec2(c * q.x - s * q.y, s * q.x + c * q.y); }
+
+  void swimFlap(inout vec3 p, inout vec3 n, vec2 root, float angle) {
+    float side = p.x < 0. ? -1. : 1.;
+    p.xy = swimTurn(vec2(p.x * side, p.y) - root, angle) + root;
+    n.xy = swimTurn(vec2(n.x * side, n.y), angle);
+    p.x *= side; n.x *= side;
   }
 
-  vec3 swimAt(vec3 p) {
-    float t = swimTime, out_ = abs(p.x);
+  void swimBody(inout vec3 p, inout vec3 n) {
+    float out_ = abs(p.x);
+    // The lower jaw turns on its hinge; the skin of the cheek stretches between.
+    vec2 d = p.zy - vec2(.63, .03);
+    float jaw = smoothstep(-.02, .10, d.x) * (1. - smoothstep(.02, .42, atan(d.y, d.x))) * swimJaw;
+    p.zy = swimTurn(d, jaw) + vec2(.63, .03);
+    n.zy = swimTurn(n.zy, jaw);
     // Flippers: slow strokes from the shoulder, the back pair a beat later.
     float front = smoothstep(.17, .34, out_) * smoothstep(.10, .20, p.z);
     float back = smoothstep(.09, .17, out_) * smoothstep(.13, .25, -p.y) * (1. - smoothstep(.02, .12, p.z));
-    p = swimFlap(p, vec2(.15, -.07), front * (.05 + .20 * sin(t * 1.25)));
-    p = swimFlap(p, vec2(.10, -.13), back * (.04 + .17 * sin(t * 1.25 - 1.3)));
-    // The body: one wave running from the neck down to the tail, widest at the tail.
-    float s = clamp((.95 - p.z) / 1.9, 0., 1.);
-    p.x += (.012 + .135 * s * s) * sin(t * 1.25 - s * 4.2);
-    p.y += .022 * s * s * sin(t * .83 - s * 2.5);
-    return p;
-  }
-
-  vec3 swimNormal(vec3 p, vec3 n) {
-    vec3 a = normalize(abs(n.y) < .9 ? cross(n, vec3(0., 1., 0.)) : cross(n, vec3(1., 0., 0.)));
-    vec3 b = cross(n, a), o = swimAt(p);
-    return normalize(cross(swimAt(p + a * .004) - o, swimAt(p + b * .004) - o));
+    swimFlap(p, n, vec2(.15, -.07), front * (.05 + swimFlare + .20 * swimStroke * sin(swimPhase * .62)));
+    swimFlap(p, n, vec2(.10, -.13), back * (.04 + swimFlare * .5 + .17 * swimStroke * sin(swimPhase * .62 - 1.3)));
+    // Every slice sits on its own place along the spine.
+    float at = clamp((.97 - p.z) / 2.02, 0., 1.) * ${(NODES - 1).toFixed(1)};
+    int i = int(min(floor(at), ${(NODES - 2).toFixed(1)}));
+    float f = at - float(i);
+    vec3 right = normalize(mix(spineRight[i], spineRight[i + 1], f)), up = normalize(mix(spineUp[i], spineUp[i + 1], f));
+    vec3 ahead = cross(right, up);
+    // A curve through the slices, so the skin never shows a corner.
+    vec3 a = spine[max(i - 1, 0)], b = spine[i], c = spine[i + 1], e = spine[min(i + 2, ${NODES - 1})];
+    vec3 centre = .5 * (2. * b + (c - a) * f + (2. * a - 5. * b + 4. * c - e) * f * f + (3. * b - a - 3. * c + e) * f * f * f);
+    swimAlong = at / ${(NODES - 1).toFixed(1)};
+    p = centre + (right * p.x + up * p.y) * swimSize;
+    n = normalize(right * n.x + up * n.y + ahead * n.z);
   }
 `;
 
-function swims(material, time) {
+function swims(material, uniforms) {
+  material.metalness = 0;
+  material.metalnessMap = null;
   material.onBeforeCompile = shader => {
-    shader.uniforms.swimTime = time;
+    Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${swimShader}`)
-      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
-        objectNormal = swimNormal(position, objectNormal);`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        transformed = swimAt(position);`);
-    // Deep blue skin with glowing stars, as in Joseph's picture.
+      .replace('#include <common>', `#include <common>\n${bodyShader}`)
+      .replace('#include <beginnormal_vertex>', `
+        vec3 swimPoint = position, objectNormal = normal;
+        swimBody(swimPoint, objectNormal);`)
+      .replace('#include <begin_vertex>', 'vec3 transformed = swimPoint;');
     shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying float swimAlong;
+        uniform float swimGlow;
+        uniform sampler2D cutout;
+        uniform vec4 cutoutMap;`)
+      // Deep blue skin with glowing stars, as in Joseph's picture.
       .replace('#include <map_fragment>', `#include <map_fragment>
         float tint = diffuseColor.b / max(diffuseColor.r, .004);
         float blue = smoothstep(1.25, 2.4, tint) * (1. - smoothstep(.12, .3, diffuseColor.r));
@@ -61,102 +77,100 @@ function swims(material, time) {
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = max(roughnessFactor, .62);`)
       .replace('#include <emissivemap_fragment>', `
-        totalEmissiveRadiance += vec3(.10, .62, 1.5) * star * 2.;`);
+        float swimLit = exp(-pow((swimAlong - swimGlow) / .15, 2.));
+        totalEmissiveRadiance += vec3(.10, .62, 1.5) * star * (2. + 34. * swimLit);`)
+      // Whatever is painted in front of it stays in front.
+      .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+        gl_FragColor *= 1. - texture2D(cutout, gl_FragCoord.xy * cutoutMap.zw + cutoutMap.xy).r;`);
   };
 }
 
-function createView(model) {
+function createView(model, cutout) {
   const renderer = new WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' });
   renderer.setClearColor(0, 0);
-  const camera = new OrthographicCamera(-1, 1, 1, -1, .1, 20);
-  const turn = 68 * Math.PI / 180, lift = 7 * Math.PI / 180;
-  camera.position.set(Math.sin(turn) * Math.cos(lift), Math.sin(lift), Math.cos(turn) * Math.cos(lift)).multiplyScalar(6);
-  camera.lookAt(0, 0, 0);
-  camera.updateMatrixWorld();
-
-  const scene = new Scene();
-  scene.add(model);
-  scene.add(new HemisphereLight(0xa9dcf2, 0x1d4c70, 2.1));
+  const camera = new OrthographicCamera(0, 1, 0, -1, .1, 10), scene = new Scene();
+  camera.position.z = 5;
+  scene.add(model, new HemisphereLight(0xa9dcf2, 0x1d4c70, 2.1));
   const light = (colour, strength, x, y, z) => {
     const lamp = new DirectionalLight(colour, strength);
-    lamp.position.set(x, y, z).applyQuaternion(camera.quaternion);
+    lamp.position.set(x, y, z);
     scene.add(lamp);
   };
   light(0xc9f1ff, 2.6, 1.5, 5, 1.6);     // the shafts coming down through the surface
   light(0x9fd0f5, 1.1, -2, .6, 4);       // the water in front
   light(0xffb98a, .4, 3, -2.5, -1.5);    // the coral and palace behind and below
 
-  const time = { value: 0 }, bounds = new Box3(), point = new Vector3();
-  model.updateMatrixWorld(true);
+  cutout.generateMipmaps = false;
+  cutout.minFilter = cutout.magFilter = LinearFilter;
+  const vectors = () => ({ value: Array.from({ length: NODES }, () => new Vector3()) }), number = value => ({ value });
+  const uniforms = {
+    spine: vectors(), spineRight: vectors(), spineUp: vectors(),
+    swimPhase: number(0), swimJaw: number(0), swimFlare: number(0), swimStroke: number(1), swimSize: number(1), swimGlow: number(-1),
+    cutout: number(cutout), cutoutMap: number(new Vector4()),
+  };
   model.traverse(mesh => {
     if (!mesh.isMesh) return;
-    const positions = mesh.geometry.getAttribute('position');
-    for (let i = 0; i < positions.count; ++i) {
-      bounds.expandByPoint(point.fromBufferAttribute(positions, i).applyMatrix4(camera.matrixWorldInverse));
-    }
-    mesh.material.metalness = 0;
-    mesh.material.metalnessMap = null;
-    swims(mesh.material, time);
     mesh.frustumCulled = false;
+    swims(mesh.material, uniforms);
   });
-  const size = bounds.getSize(new Vector3()), centre = bounds.getCenter(new Vector3());
 
   return {
     canvas: renderer.domElement,
-    shape: size.x / size.y,
-    resize(width, height, ratio) {
-      const half = size.x * MARGIN / 2;
-      camera.left = centre.x - half;
-      camera.right = centre.x + half;
-      camera.top = centre.y + half * height / width;
-      camera.bottom = centre.y - half * height / width;
+    resize(width, height, ratio, view) {
+      Object.assign(camera, { left: view.left, right: view.right, top: view.top, bottom: view.bottom });
       camera.updateProjectionMatrix();
       renderer.setPixelRatio(ratio);
       renderer.setSize(width, height, false);
+      const w = renderer.domElement.width, h = renderer.domElement.height, deep = (1 - ROOF) * .5625;
+      uniforms.cutoutMap.value.set(view.left, (view.bottom + .5625) / deep, (view.right - view.left) / w, (view.top - view.bottom) / deep / h);
     },
-    draw(seconds) {
-      time.value = seconds;
-      model.position.y = .02 * Math.sin(seconds * .6);
+    draw(body) {
+      model.visible = !body.gone;
+      for (let i = 0; i < NODES; i++) {
+        uniforms.spine.value[i].copy(body.place[i]);
+        uniforms.spineRight.value[i].copy(body.right[i]);
+        uniforms.spineUp.value[i].copy(body.up[i]);
+      }
+      uniforms.swimPhase.value = body.phase;
+      uniforms.swimJaw.value = body.jaw;
+      uniforms.swimFlare.value = body.flare;
+      uniforms.swimStroke.value = body.stroke;
+      uniforms.swimSize.value = body.size;
+      uniforms.swimGlow.value = body.glow;
       renderer.render(scene, camera);
     },
-    dispose() {
-      renderer.dispose();
-      renderer.forceContextLoss();
-    },
+    dispose() { renderer.dispose(); renderer.forceContextLoss(); },
   };
 }
 
-async function mount() {
+export async function mountMosasaurus({ model: modelUrl, cutout: cutoutUrl }) {
   // Exactly over the painting (body::before), and under everything else on the page.
   const water = document.createElement('div');
   water.setAttribute('aria-hidden', 'true');
   water.style.cssText = 'position:fixed;inset:0 0 auto;height:100vh;height:100lvh;z-index:-1;pointer-events:none;overflow:hidden';
   document.body.append(water);
 
-  const { scene: model } = await new GLTFLoader().loadAsync(new URL('mosasaurus.glb', import.meta.url).href);
-  const view = createView(model), canvas = view.canvas;
+  const [{ scene: model }, cutout] = await Promise.all([new GLTFLoader().loadAsync(modelUrl), new TextureLoader().loadAsync(cutoutUrl)]);
+  const view = createView(model, cutout), canvas = view.canvas, swimmer = createSwimmer();
   canvas.dataset.mosasaurus = '';
-  canvas.style.cssText = 'position:absolute;display:block;opacity:0;transition:opacity .6s ease';
+  canvas.style.cssText = 'position:absolute;left:0;display:block;opacity:0;transition:opacity .6s ease';
   water.append(canvas);
 
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  const opening = document.querySelector('.hero');
-  let onOpening = true, animation = null, previous = null, seconds = 0, drawn = '', stopped = false;
+  let animation = null, previous = null, drawn = '', stopped = false, held = false, waited = 0, roared = false;
 
   function place() {
     const width = water.clientWidth, height = water.clientHeight;
     if (!width || !height) return false;
     const art = Math.max(width, height * 16 / 9), from = (width - art) / 2;
-    const edge = (12 - from) / art;                       // where a narrow screen cuts the painting
-    const left = Math.max(GAP.left, edge), right = left > GAP.left ? Math.max(GAP.right, edge + .086) : GAP.right;
-    const long = (right - left) * art, w = Math.round(long * MARGIN), h = Math.round(long / view.shape * MARGIN * 1.12);
-    canvas.style.left = `${Math.round(from + (left + right) / 2 * art - w / 2)}px`;
-    canvas.style.top = `${Math.round(GAP.middle * art * 9 / 16 - h / 2)}px`;
-    const ratio = Math.min(2, devicePixelRatio || 1), now = `${w} ${h} ${ratio}`;
+    const top = Math.floor(ROOF * art * 9 / 16), deep = height - top, ratio = Math.min(2, devicePixelRatio || 1);
+    if (deep < 40) return false;                         // too short a window to show any water
+    const now = `${width} ${height} ${ratio}`;
     if (now !== drawn) {
-      canvas.style.width = `${w}px`;
-      canvas.style.height = `${h}px`;
-      view.resize(w, h, ratio);
+      Object.assign(canvas.style, { top: `${top}px`, width: `${width}px`, height: `${deep}px` });
+      const seen = { left: -from / art, right: (width - from) / art, top: -top / art, bottom: -height / art };
+      view.resize(width, deep, ratio, seen);
+      swimmer.plan(seen);
       drawn = now;
     }
     return true;
@@ -165,28 +179,52 @@ async function mount() {
     if (animation !== null) cancelAnimationFrame(animation);
     animation = previous = null;
   }
+  function advance(seconds) {
+    swimmer.advance(seconds);
+    if (!roared && (waited += seconds) > ROAR_AFTER) { roared = true; swimmer.roar(); }
+  }
   function tick(now) {
-    if (previous === null || now - previous >= FRAME_MS - 2) {
-      seconds += previous === null ? 0 : Math.min(.1, (now - previous) / 1000);
-      previous = now;
-      view.draw(seconds);
-    }
+    animation = null;
+    if (previous !== null) advance((now - previous) / 1000);
+    previous = now;
+    const body = swimmer.pose();
+    view.draw(body);
+    if (body.gone) { previous = null; return; }          // it rests, out of sight, while he reads the numbers
     animation = requestAnimationFrame(tick);
   }
   function sync() {
     if (stopped || !place()) return;
-    view.draw(seconds);
+    if (!held) view.draw(swimmer.pose());
     canvas.style.opacity = 1;
-    // It rests while he reads the numbers, when the tab is hidden, and with reduced motion on.
-    if (still.matches || document.hidden || !onOpening) pause();
-    else if (animation === null) animation = requestAnimationFrame(tick);
+    if (still.matches || document.hidden || held) pause();
+    else if (animation === null && !swimmer.state.gone) animation = requestAnimationFrame(tick);
+  }
+  // The numbers rise over the water from below, so it goes at the first touch of the scroll.
+  let last = scrollY;
+  if (last > 6 && !still.matches) swimmer.dive();      // the page reopened part way down
+  function scrolled() {
+    if (still.matches) return;
+    const down = scrollY > last;
+    last = scrollY;
+    if (down && scrollY > 6) swimmer.dive();
+    else if (!down && scrollY < innerHeight * .4) swimmer.surface();
+    sync();
   }
 
   canvas.addEventListener('webglcontextlost', () => { stopped = true; pause(); water.remove(); }, { once: true });
   new ResizeObserver(sync).observe(water);
-  if (opening) new IntersectionObserver(([entry]) => { onOpening = entry.isIntersecting; sync(); }).observe(opening);
+  addEventListener('scroll', scrolled, { passive: true });
   document.addEventListener('visibilitychange', sync);
   still.addEventListener('change', sync);
+
+  return {
+    roar() { swimmer.roar(); sync(); },
+    // For checking the movement moment by moment.
+    hold() { held = true; pause(); },
+    run(seconds) { for (let t = 0; t < seconds - 1e-6; t += 1 / 60) advance(1 / 60); view.draw(swimmer.pose()); return swimmer.state; },
+    swimmer,
+  };
 }
 
-mount().catch(error => console.warn('Mosasaurus not shown:', error));
+const file = name => new URL(name, import.meta.url).href;
+mountMosasaurus({ model: file('mosasaurus.glb'), cutout: file('cutout.webp') }).catch(error => console.warn('Mosasaurus not shown:', error));
