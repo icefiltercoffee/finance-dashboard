@@ -6,6 +6,7 @@ import {
 } from '../three/three.module.min.js';
 import { GLTFLoader } from '../three/addons/GLTFLoader.js';
 import { NODES, createSwimmer } from './swimmer.js';
+import { clock, driftShader, files } from '../scene/drift.js';
 
 const ROOF = .60;                 // the cutout and the canvas start here, just above the waterline
 const ROAR_AFTER = 1.2;
@@ -67,7 +68,8 @@ function swims(material, uniforms) {
         varying float swimAlong;
         uniform float swimGlow;
         uniform sampler2D cutout;
-        uniform vec4 cutoutMap;`)
+        uniform vec4 cutoutMap;
+        ${driftShader}`)
       // Deep blue skin with glowing stars, as in Joseph's picture.
       .replace('#include <map_fragment>', `#include <map_fragment>
         float tint = diffuseColor.b / max(diffuseColor.r, .004);
@@ -79,13 +81,15 @@ function swims(material, uniforms) {
       .replace('#include <emissivemap_fragment>', `
         float swimLit = exp(-pow((swimAlong - swimGlow) / .15, 2.));
         totalEmissiveRadiance += vec3(.10, .62, 1.5) * star * (2. + 34. * swimLit);`)
-      // Whatever is painted in front of it stays in front.
+      // Whatever is painted in front of it stays in front, wherever it has drifted to.
       .replace('#include <dithering_fragment>', `#include <dithering_fragment>
-        gl_FragColor *= 1. - texture2D(cutout, gl_FragCoord.xy * cutoutMap.zw + cutoutMap.xy).r;`);
+        vec2 cutAt = gl_FragCoord.xy * cutoutMap.zw + cutoutMap.xy, moved = drift(vec2(cutAt.x * 4480., (1. - cutAt.y * ${(1 - ROOF).toFixed(2)}) * 2520.));
+        cutAt += vec2(-moved.x / 4480., moved.y / ${(2520 * (1 - ROOF)).toFixed(1)});
+        gl_FragColor *= 1. - texture2D(cutout, cutAt).r;`);
   };
 }
 
-function createView(model, cutout) {
+function createView(model, cutout, creatures, school) {
   const renderer = new WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' });
   renderer.setClearColor(0, 0);
   const camera = new OrthographicCamera(0, 1, 0, -1, .1, 10), scene = new Scene();
@@ -100,13 +104,15 @@ function createView(model, cutout) {
   light(0x9fd0f5, 1.1, -2, .6, 4);       // the water in front
   light(0xffb98a, .4, 3, -2.5, -1.5);    // the coral and palace behind and below
 
-  cutout.generateMipmaps = false;
-  cutout.minFilter = cutout.magFilter = LinearFilter;
+  for (const map of [cutout, creatures, school]) { map.generateMipmaps = false; map.minFilter = map.magFilter = LinearFilter; }
+  creatures.flipY = school.flipY = false;
   const vectors = () => ({ value: Array.from({ length: NODES }, () => new Vector3()) }), number = value => ({ value });
+  const clockTime = number(0), clockAmount = number(0);
   const uniforms = {
     spine: vectors(), spineRight: vectors(), spineUp: vectors(),
     swimPhase: number(0), swimJaw: number(0), swimFlare: number(0), swimStroke: number(1), swimSize: number(1), swimGlow: number(-1),
     cutout: number(cutout), cutoutMap: number(new Vector4()),
+    driftCreatures: number(creatures), driftSchool: number(school), driftTime: clockTime, driftAmount: clockAmount,
   };
   model.traverse(mesh => {
     if (!mesh.isMesh) return;
@@ -137,6 +143,8 @@ function createView(model, cutout) {
       uniforms.swimStroke.value = body.stroke;
       uniforms.swimSize.value = body.size;
       uniforms.swimGlow.value = body.glow;
+      clockTime.value = clock.seconds;
+      clockAmount.value = clock.amount * clock.amount * (3 - 2 * clock.amount);
       renderer.render(scene, camera);
     },
     dispose() { renderer.dispose(); renderer.forceContextLoss(); },
@@ -150,8 +158,9 @@ export async function mountMosasaurus({ model: modelUrl, cutout: cutoutUrl }) {
   water.style.cssText = 'position:fixed;inset:0 0 auto;height:100vh;height:100lvh;z-index:-1;pointer-events:none;overflow:hidden';
   document.body.append(water);
 
-  const [{ scene: model }, cutout] = await Promise.all([new GLTFLoader().loadAsync(modelUrl), new TextureLoader().loadAsync(cutoutUrl)]);
-  const view = createView(model, cutout), canvas = view.canvas, swimmer = createSwimmer();
+  const picture = url => new TextureLoader().loadAsync(url);
+  const [{ scene: model }, ...maps] = await Promise.all([new GLTFLoader().loadAsync(modelUrl), picture(cutoutUrl), picture(files.creatures), picture(files.school)]);
+  const view = createView(model, ...maps), canvas = view.canvas, swimmer = createSwimmer();
   canvas.dataset.mosasaurus = '';
   canvas.style.cssText = 'position:absolute;left:0;display:block;opacity:0;transition:opacity .6s ease';
   water.append(canvas);
@@ -227,4 +236,4 @@ export async function mountMosasaurus({ model: modelUrl, cutout: cutoutUrl }) {
 }
 
 const file = name => new URL(name, import.meta.url).href;
-mountMosasaurus({ model: file('mosasaurus.glb'), cutout: file('cutout.webp') }).catch(error => console.warn('Mosasaurus not shown:', error));
+export const mosasaurus = mountMosasaurus({ model: file('mosasaurus.glb'), cutout: file('cutout.webp') }).catch(error => console.warn('Mosasaurus not shown:', error));
